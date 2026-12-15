@@ -5,9 +5,16 @@ Deadline: 16 December 2026, 11:59 PM IST.
 | Item | Value |
 |---|---|
 | Live URL | https://anchorline-pilot-tan.vercel.app |
-| Repository | https://github.com/varunagarwal-hub/anchorline-pilot (private: give graders access, or make it public) |
+| Karthik's dashboard | https://anchorline-pilot-tan.vercel.app/karthik |
+| A family's dashboard (Iyer) | https://anchorline-pilot-tan.vercel.app/family/iyer |
+| Mr Anand's dashboard | https://anchorline-pilot-tan.vercel.app/owner |
+| Repository | https://github.com/varunagarwal-hub/anchorline-pilot |
 | Email address the agent sends and reads from | varun_agarwal+anchorline@pg27.mesaschool.co |
 | Components map | [components-map.png](components-map.png) |
+
+**Graded window and extended run.** The graded window is 14 to 18 December 2026, and only trades completed in it count towards the 20. The agent then keeps running for review until **8 January 2027** (`RUN_END_DATE`), sells everything and pauses itself. Dashboards open on the graded window.
+
+**Matching a trade to Alpaca.** Each order's `client_order_id` is `AL-{first 8 characters of the trade ID}-{stock}-{news type}-{E, X, T or P}`, for example `AL-9F3C2A71-RTX-CONT-E`. Paste it, or Alpaca's order ID, into the box on the Trades page. Orders from 15 December use the older form `{trade ID}-entry`. Steps: [How to verify a trade in 60 seconds](../README.md#how-to-verify-a-trade-in-60-seconds).
 
 ## Checklist
 

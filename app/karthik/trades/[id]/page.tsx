@@ -8,12 +8,14 @@ import { ScoreWaterfall } from "@/components/karthik/waterfall";
 import { Badge, Card, CopyButton, DataTable, Delta, EmptyState, Ext, Mark, Stat, Timeline, type Step } from "@/components/ui";
 import { db, orders, rulesVersions, signals, trades } from "@/lib/db";
 import { usd, when } from "@/lib/format";
+import { kindOf } from "@/lib/order-ids";
 import { bars } from "@/lib/ui-queries";
 import { words } from "@/lib/util";
 import { sourceName } from "@/lib/view";
 export const revalidate = 60;
 export const generateStaticParams = () => [];
-const ORDER = ["confidence", "event_prior", "source_weight", "event_weight", "freshness", "corroboration", "chase_penalty"];
+const REVIEW_BELOW = 0.5;
+const ORDER = ["confidence", "event_prior", "source_weight", "event_weight", "freshness", "corroboration", "chase_penalty", "language_penalty"];
 
 export default async function P({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -27,7 +29,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
   const steps: Step[] = [];
   if (s) steps.push({ id: "n", title: "News published", at: when(s.publishedAt), icon: <Newspaper />, tone: "info", body: <Ext href={t.newsUrl}>{sourceName(t.source)}</Ext> }, { id: "s", title: "Read by the AI", at: when(s.createdAt), icon: <Bot />, tone: "info", body: `${words(s.eventType)}, score ${s.score?.toFixed(2) ?? "n/a"}` });
   if (s?.decidedAt) steps.push({ id: "r", title: "Passed the risk checks", at: when(s.decidedAt), icon: <ShieldCheck />, tone: "good", body: `Rules version ${t.rulesVersionId}` });
-  for (const o of os) if (o.filledAt || o.clientOrderId.endsWith("-entry")) steps.push({ id: o.id, title: `${o.side === "buy" ? "Buy" : "Sell"} order ${words(o.status)}`, at: o.filledAt ? when(o.filledAt) : o.submittedAt ? when(o.submittedAt) : undefined, icon: <Send />, tone: o.side === "buy" ? "info" : "warn", body: o.filledAvgPrice ? <span className="num">{o.filledQty} at {usd(o.filledAvgPrice)}</span> : undefined });
+  for (const o of os) if (o.filledAt || kindOf(o.clientOrderId) === "entry") steps.push({ id: o.id, title: `${o.side === "buy" ? "Buy" : "Sell"} order ${words(o.status)}`, at: o.filledAt ? when(o.filledAt) : o.submittedAt ? when(o.submittedAt) : undefined, icon: <Send />, tone: o.side === "buy" ? "info" : "warn", body: o.filledAvgPrice ? <span className="num">{o.filledQty} at {usd(o.filledAvgPrice)}</span> : undefined });
   if (t.exitTime) steps.push({ id: "x", title: `Sold: ${t.exitReason ? words(t.exitReason) : "closed"}`, at: when(t.exitTime), icon: <CircleDollarSign />, tone: (t.pnlUsd ?? 0) >= 0 ? "good" : "bad", body: <Delta usd={t.pnlUsd} pct={t.pnlPct} /> });
   else if (t.status !== "cancelled" && t.status !== "entry_failed") steps.push({ id: "p", title: "Planned sale", at: when(t.plannedExitAt), body: `At the latest ${when(t.plannedExitBy)}` });
   return <><Link href="/karthik/trades" className="inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink"><ArrowLeft aria-hidden className="size-4" />All trades</Link>
@@ -42,6 +44,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
       <div className="grid min-w-0 content-start gap-4">
         <Card title="Why we bought" glow="var(--c1)"><blockquote className="border-l-2 border-accent pl-4 text-lg leading-snug [overflow-wrap:anywhere]">“{t.evidenceQuote}”</blockquote><div className="mt-4 flex flex-wrap items-center gap-3"><Badge tone="info">{sourceName(t.source)}</Badge><Badge>{words(t.eventType)}</Badge><Ext href={t.newsUrl} className="btn ml-auto">Open news</Ext></div>{s?.whyItMovesPrice && <p className="mt-4 text-sm text-soft">{s.whyItMovesPrice}</p>}<details className="mt-4 text-sm"><summary className="cursor-pointer text-mute hover:text-ink">Full written reason</summary><p className="mt-2 whitespace-pre-line text-soft [overflow-wrap:anywhere]">{t.rationaleText}</p></details></Card>
         <Card title="How the score was built" note="The factors are multiplied together. Code does this, not the AI."><ScoreWaterfall factors={factors} score={s?.score ?? null} bar={bar} />{typeof move === "number" && <p className="mt-2 text-[13px] text-mute">The price had moved {move.toFixed(1)}% since the news.</p>}</Card>
+        {t.rationaleJson.pre_trade_review && <Card title="Second reader before buying" note={`Needed because the score was under ${REVIEW_BELOW.toFixed(2)}. It read the headline and the story.`}><p className="flex items-center gap-3"><Badge tone="good">✓ Agreed</Badge><span className="num truncate text-xs text-mute">{t.rationaleJson.pre_trade_review.model}</span></p><p className="mt-3 text-sm text-soft">{t.rationaleJson.pre_trade_review.reasoning}</p></Card>}
         <Card title="Independent judge" note="A model from a different company checks the written reason. It can't change the trade.">{j ? <><p className="flex items-center gap-3"><Badge tone={j.pass ? "good" : "bad"}>{j.pass ? "✓ Pass" : "✕ Fail"}</Badge><span className="num truncate text-xs text-mute">{j.model}</span></p><ul className="mt-3 space-y-1.5 text-sm"><li><Mark ok={j.specific_event}>Names a specific event</Mark></li><li><Mark ok={j.quote_supports_direction}>The quote supports the price rising</Mark></li><li><Mark ok={j.reason_matches_event}>The reason matches the event type</Mark></li></ul><p className="mt-3 text-sm text-soft">{j.reasoning}</p></> : <p className="text-sm text-mute">Waiting for the judge.</p>}<div className="mt-5 border-t border-line pt-4"><p className="text-sm">Human check: <span className="text-mute">{t.humanAgrees == null ? "not graded yet" : t.humanAgrees ? "agrees with the judge" : "disagrees with the judge"}</span></p><GradeForm id={t.id} /></div></Card>
       </div>
     </div>

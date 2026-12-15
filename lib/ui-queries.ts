@@ -12,6 +12,7 @@ import { currentRules } from "./rules";
 import { STARTING_CAPITAL, TOTAL_UNITS } from "./seed-data";
 import { getState } from "./state";
 import { etDate, etToUtc, pilotDays, tradingDaysHeld, type TradingDay } from "./time";
+import { closeOf, phaseAt, runWindow } from "./window";
 import { words } from "./util";
 import { allTrades, book, sourceName } from "./view";
 
@@ -26,11 +27,21 @@ export const GOAL = 20;
 export const getCalendar = cache(async () => (await getState<{ cal: TradingDay[] }>("calendar"))?.cal ?? []);
 /** Session facts from the broker's calendar, so holidays and half days are right. */
 export const getSession = cache(async () => {
-  const [cal, h, clock] = await Promise.all([getCalendar(), getHealth(), getState<Clock>("market_clock")]), now = Date.now(), e = env();
+  const [cal, h, clock] = await Promise.all([getCalendar(), getHealth(), getState<Clock>("market_clock")]), now = Date.now(), w = await runWindow();
   const next = cal.find((d) => +etToUtc(d.date, d.open) > now), today = cal.find((d) => +etToUtc(d.date, d.close) > now);
-  const days = pilotDays(cal, e.PILOT_START_DATE, e.PILOT_END_DATE), left = days.filter((d) => +etToUtc(d.date, d.close) > now).length;
-  return { open: h.marketOpen, nextOpen: next ? etToUtc(next.date, next.open) : clock && +new Date(clock.nextOpen) > now ? new Date(clock.nextOpen) : null, closes: h.marketOpen && today ? etToUtc(today.date, today.close) : null, sessionsLeft: left, totalDays: days.length, cal };
+  const days = pilotDays(cal, w.start, w.gradedEnd), left = days.filter((d) => +etToUtc(d.date, d.close) > now).length;
+  return { open: h.marketOpen, nextOpen: next ? etToUtc(next.date, next.open) : clock && +new Date(clock.nextOpen) > now ? new Date(clock.nextOpen) : null, closes: h.marketOpen && today ? etToUtc(today.date, today.close) : null, sessionsLeft: left, totalDays: days.length, cal, win: w, phase: phaseAt(w, cal, new Date(now)) };
 });
+
+/** The same account seen over one of two periods. The graded view stops at the last graded close; until then both are equal. */
+export const getView = cache(async (period: "graded" | "full") => {
+  const [b, ts, s] = await Promise.all([getBook(), getTrades(), getSession()]);
+  if (period === "full" || s.phase === "graded") return { b, ts, closed: false, gain: b.equity - STARTING_CAPITAL };
+  const end = +closeOf(s.cal, s.win.gradedEnd) + 3600e3, curve = b.curve.filter((c) => c.t <= end), last = curve.at(-1), equity = last?.equity ?? STARTING_CAPITAL;
+  return { b: { ...b, equity, at: last ? new Date(last.t) : null, ret: (equity / STARTING_CAPITAL - 1) * 100, spyRet: last?.spy != null ? last.spy - 100 : null, curve }, ts: ts.filter((t) => +t.createdAt <= end), closed: true, gain: equity - STARTING_CAPITAL };
+});
+export type View = Awaited<ReturnType<typeof getView>>;
+export const periodNames = { graded: "Graded window (14–18 Dec)", full: "Full run" };
 
 export type FamilyCard = { slug: string; name: string; share: number; value: number; day: number };
 /** Every family by name, valued from the latest account value. */

@@ -1,12 +1,13 @@
 import { Coins } from "lucide-react";
 import { sql } from "drizzle-orm";
-import { Card, DataTable, EmptyState, Kpi, ProgressRing } from "@/components/ui";
+import { Badge, Card, DataTable, EmptyState, Kpi, ProgressRing } from "@/components/ui";
 import { db, llmCalls } from "@/lib/db";
 import { env } from "@/lib/env";
 import { dayName, num, pct } from "@/lib/format";
 import { spendToday } from "@/lib/llm";
 import { PRICES } from "@/lib/pricing";
 import { getTrades } from "@/lib/ui-queries";
+import { freeTier } from "@/lib/usage";
 import { words } from "@/lib/util";
 export const revalidate = 60;
 export const metadata = { title: "Costs" };
@@ -15,7 +16,7 @@ const KIND: [string, string, string[]][] = [["Reading news", "var(--c1)", ["clas
 
 export default async function P() {
   const day = sql<string>`to_char(${llmCalls.createdAt} at time zone 'Asia/Kolkata','YYYY-MM-DD')`, agg = { calls: sql<number>`count(*)::int`, hits: sql<number>`count(*) filter (where cache_hit)::int`, tokens: sql<number>`sum(input_tokens+output_tokens)::int`, cost: sql<number>`sum(cost_usd_notional)::float8` };
-  const [parts, today, ts] = await Promise.all([db().select({ day, purpose: llmCalls.purpose, provider: llmCalls.provider, ...agg }).from(llmCalls).groupBy(day, llmCalls.purpose, llmCalls.provider).orderBy(sql`1 desc, 7 desc`), spendToday(), getTrades()]);
+  const [parts, today, ts, free] = await Promise.all([db().select({ day, purpose: llmCalls.purpose, provider: llmCalls.provider, ...agg }).from(llmCalls).groupBy(day, llmCalls.purpose, llmCalls.provider).orderBy(sql`1 desc, 7 desc`), spendToday(), getTrades(), freeTier()]);
   const sum = (f: (p: (typeof parts)[number]) => number, only = parts) => only.reduce((s, p) => s + f(p), 0), total = sum((p) => p.cost), calls = sum((p) => p.calls), hits = sum((p) => p.hits), cap = env().DAILY_LLM_BUDGET_USD, used = (today / cap) * 100;
   const days = [...new Set(parts.map((p) => p.day))].sort().map((d) => { const own = parts.filter((p) => p.day === d); return { d, cost: sum((p) => p.cost, own), kinds: KIND.map(([n, c, ps]) => ({ n, c, v: sum((p) => p.cost, own.filter((p) => ps.includes(p.purpose))) })) }; }), top = Math.max(...days.map((d) => d.cost), 1e-9);
   return <><h1 className="text-2xl font-semibold tracking-tight">Costs</h1><p className="mb-5 mt-1 max-w-3xl text-sm text-mute">Nothing has been billed: every service is on a free plan. Model costs are notional, meaning what the same calls would cost on paid plans. Days run midnight to midnight, India time.</p>
@@ -33,6 +34,7 @@ export default async function P() {
         <Card title="Answers reused"><div className="flex items-center gap-5"><ProgressRing value={hits} max={calls} size={84} color="var(--c4)" label={`${hits} of ${calls} answers came from the cache`}><span className="num font-semibold">{calls ? pct((hits / calls) * 100, 0) : "n/a"}</span></ProgressRing><p className="text-[13px] text-mute">{num(hits)} of {num(calls)} answers came from the cache and cost nothing.</p></div></Card>
       </div>
     </div>
+    <Card className="mt-4" title="Free-plan check" note={`What has been used, and what it comes to if the pilot keeps this pace until ${dayName(free.until)}. Monthly limits reset on the 1st.`}><DataTable caption="Free-plan usage and limits" cols={[{ key: "s", label: "Service" }, { key: "u", label: "Used", right: true }, { key: "p", label: "Expected", right: true }, { key: "l", label: "Limit", right: true }, { key: "r", label: "Reading" }]} rows={free.rows.map((r) => ({ id: r.service + r.what, cells: { s: <div><div className="font-medium">{r.service}</div><div className="text-xs text-mute">{r.what}</div></div>, u: <span className="num">{r.used}</span>, p: <span className="num">{r.projected}</span>, l: <span className="num">{r.limit}</span>, r: <div className="max-w-md"><Badge tone={r.state === "ok" ? "good" : r.state === "unknown" ? "mute" : r.state === "over" ? "bad" : "warn"}>{{ ok: "fits", watch: "close to the limit", over: "over the limit", unknown: "limit not known" }[r.state]}</Badge><p className="mt-1 text-[13px] text-mute">{r.note}</p></div> } }))} /></Card>
     {parts.length > 0 && <Card className="mt-4" title="By purpose and provider"><DataTable caption="Cost by purpose and provider" cols={[{ key: "d", label: "Day" }, { key: "p", label: "Purpose" }, { key: "v", label: "Provider" }, { key: "c", label: "Calls", right: true }, { key: "t", label: "Tokens", right: true }, { key: "m", label: "Cost", right: true }]} rows={parts.slice(0, 60).map((d) => ({ id: d.day + d.purpose + d.provider, cells: { d: dayName(d.day), p: <span className="inline-block first-letter:uppercase">{words(d.purpose)}</span>, v: d.provider, c: <span className="num">{num(d.calls)}</span>, t: <span className="num">{num(d.tokens)}</span>, m: <span className="num">{$(d.cost)}</span> } }))} /></Card>}
     <p className="mt-4 text-[13px] text-mute">Assumed prices per million tokens: Gemini ${PRICES.gemini.input} in, ${PRICES.gemini.output} out; Groq ${PRICES.groq.input} in, ${PRICES.groq.output} out.</p></>;
 }

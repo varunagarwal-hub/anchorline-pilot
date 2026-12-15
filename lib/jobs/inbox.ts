@@ -6,7 +6,7 @@ import { sendEmail } from "../email";
 import { appUrl, env, requireEnv } from "../env";
 import { cleanBody, decideEmail, EMAIL_RESPONSE, EMAIL_SYSTEM, EMAIL_VERSION, emailInput, EmailSchema, checkSender, label, show, SUPPORTED_HINT, type Decision, type ParsedEmail } from "../inbox-logic";
 import { callLLM } from "../llm";
-import { currentRules, diffRules, type Rules } from "../rules";
+import { currentRules, DEFAULT_RULES, diffRules, type Rules } from "../rules";
 import { getState } from "../state";
 import { etDate, etToUtc, fmtTime, type TradingDay } from "../time";
 import { errMsg, pct, sha, stripHtml, usd, words } from "../util";
@@ -109,7 +109,7 @@ async function answer(symbols: string[]): Promise<string> {
 /** The last few changes as they were asked for, so "put it back" has something to refer to. Our code's own follow-on adjustments (a smaller usual size under a lower cap) are left out: undoing the request undoes them. */
 export async function recentDiffs(): Promise<string[]> {
   const v = await db().select({ p: rulesVersions.params }).from(rulesVersions).orderBy(desc(rulesVersions.id)).limit(4);
-  return v.slice(0, -1).map((x, i) => diffRules(v[i + 1].p as Rules, x.p as Rules).map((d) => `${d.key}: ${show(d.from)} → ${show(d.to)}`).join("; ")).filter(Boolean);
+  return v.slice(0, -1).map((x, i) => diffRules({ ...DEFAULT_RULES, ...v[i + 1].p } as Rules, { ...DEFAULT_RULES, ...x.p } as Rules).map((d) => `${d.key}: ${show(d.from)} → ${show(d.to)}`).join("; ")).filter(Boolean);
 }
 /** Stops reply loops. The plus address is always ours; the login address is too, unless it has been explicitly authorised. */
 export const isOwnAddress = (from: string) => { const e = env(); return !!from && (from === e.PILOT_EMAIL || (from === e.GMAIL_USER?.toLowerCase() && !e.AUTHORIZED_SENDERS.includes(from))); };

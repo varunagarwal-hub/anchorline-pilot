@@ -9,11 +9,10 @@ export const CRONS: Cron[] = [
   { job: "classify", timezone: IST, minutes: every(5).map((m) => m + 2), hours: ALL, wdays: ALL, text: "every 5 min, 24/7", utc: "2-59/5 * * * *", ist: "all day" },
   { job: "decide", ...mkt, minutes: every(10).map((m) => m + 4), text: "every 10 min, Mon-Fri 9:00-15:59 ET", utc: "4-59/10 14-20 * * 1-5", ist: "7:30 PM to 2:29 AM" },
   { job: "manage", ...mkt, minutes: every(5).map((m) => m + 1), text: "every 5 min, Mon-Fri 9:00-15:59 ET", utc: "1-59/5 14-20 * * 1-5", ist: "7:30 PM to 2:29 AM" },
-  { job: "inbox", timezone: IST, minutes: every(10).map((m) => m + 3), hours: ALL, wdays: ALL, text: "every 10 min, 24/7", utc: "3-59/10 * * * *", ist: "all day" },
+  { job: "inbox", timezone: IST, minutes: [3, 11, 18, 26, 33, 41, 48, 56], hours: ALL, wdays: ALL, text: "every 7 to 8 min, 24/7", utc: "3,11,18,26,33,41,48,56 * * * *", ist: "all day" },
   { job: "snapshot", timezone: ET, hours: [...mkt.hours, 16], wdays: WD, minutes: every(15).map((m) => m + 8), text: "every 15 min, Mon-Fri 9:00-16:59 ET", utc: "8-59/15 14-21 * * 1-5", ist: "7:30 PM to 3:29 AM" },
-  { job: "learn", timezone: IST, minutes: [20], hours: ALL, wdays: ALL, text: "hourly at :20", utc: "20 * * * *", ist: "all day" },
-  { job: "report", timezone: IST, minutes: [30, 40], hours: [19], wdays: WD, text: "19:30 IST Mon-Fri, second try 19:40 (never sends twice)", utc: "0,10 14 * * 1-5", ist: "7:30 PM and 7:40 PM" },
-  { job: "report", timezone: IST, minutes: [0, 10], hours: [3], wdays: [6], text: "final summary, 03:00 IST Saturday, second try 03:10", utc: "30,40 21 * * 5", ist: "Sat 3:00 AM and 3:10 AM" },
+  { job: "learn", timezone: IST, minutes: [19], hours: ALL, wdays: ALL, text: "hourly at :19", utc: "19 * * * *", ist: "all day" },
+  { job: "report", timezone: IST, minutes: every(15), hours: ALL, wdays: ALL, text: "every 15 min, 24/7 (sends each report and summary once, when it is due)", utc: "*/15 * * * *", ist: "all day" },
 ];
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.APP_BASE_URL?.replace(/\/$/, "") || "https://YOUR-APP.vercel.app";
@@ -28,7 +27,7 @@ Every entry uses:
 - "Save responses in job history": on
 - \`?async=1\` gives an instant reply. cron-job.org stops waiting after 30 seconds, and some jobs take longer.
 
-Times are for December (New York is UTC-5). Jobs check the market clock themselves, so a run outside market hours does nothing.
+Times are for December (New York is UTC-5). Jobs check the market clock themselves, so a run outside market hours does nothing. After 18 December, jobs outside US hours answer "resting" for part of each quarter hour so the database can sleep.
 
 | # | URL | Schedule | IST | UTC crontab |
 |---|---|---|---|---|

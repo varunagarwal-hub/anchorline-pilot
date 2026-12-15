@@ -1,6 +1,6 @@
 # Anchorline Pilot
 
-An agent that reads US company news, buys shares on specific good news, sells within three trading days, and writes down the reason for every trade. It runs a **$100,000 paper account** at Alpaca from 14 to 18 December 2026. Simulated money. Not investment advice.
+An agent that reads US company news, buys shares on specific good news, sells within three trading days, and writes down the reason for every trade. It runs a **$100,000 paper account** at Alpaca. The graded window is 14 to 18 December 2026, and the same agent keeps running for review until 8 January 2027. Simulated money. Not investment advice.
 
 **Live:** https://anchorline-pilot-tan.vercel.app
 
@@ -11,6 +11,15 @@ An agent that reads US company news, buys shares on specific good news, sells wi
 | Mr Anand, owner | [/owner](https://anchorline-pilot-tan.vercel.app/owner) |
 
 More: [sources](docs/SOURCES.md), [eval plan](docs/EVAL_PLAN.md), [runbook](docs/RUNBOOK.md), [components map](docs/components-map.png), [submission checklist](docs/SUBMISSION.md), [cron entries](scripts/cron-jobs.md).
+
+## How to verify a trade in 60 seconds
+
+1. In Alpaca, open any order and copy its **order ID** or **client_order_id**.
+2. On [Trades](https://anchorline-pilot-tan.vercel.app/karthik/trades), paste it into **Find an Alpaca order**. It opens the trade.
+3. Read the reason, the quote, the score and the risk checks. **Broker orders** at the bottom shows the same order ID.
+4. Press **Open news** and find the quote in the story.
+
+New orders are named `AL-{trade}-{stock}-{news}-{step}`, for example `AL-9F3C2A71-RTX-CONT-E`. The trade part is the first 8 characters of the trade's ID. The step is **E** for the purchase, **X** for the sale, **T** for a trim and **P** for the stop and target that wait at the broker. A repeat gets a number. Orders from 15 December use an older form that starts with the whole trade ID; the lookup accepts both.
 
 ## Architecture
 
@@ -35,8 +44,8 @@ One Next.js app. No queue server and no long-running process: each job wakes up,
 | classify | every 5 min | ask the model what happened; check the answer in code |
 | decide | every 10 min in market hours | score, run the risk gate, place orders |
 | manage | every 5 min in market hours | sell, trim, re-arm stops, match our records to the broker |
-| inbox | every 10 min | read Karthik's email, change rules, reply |
-| report | 19:30 IST, Mon to Fri | the evening report, plus a final summary after Friday's close |
+| inbox | every 7 to 8 min | read Karthik's email, change rules, reply |
+| report | every 15 min | sends the evening report once each trading day, at 19:30 IST unless Karthik picks another time, plus the two summaries |
 | snapshot | every 15 min in market hours | account value, SPY, family unit value |
 | learn | hourly | update trust in sources; run the judge |
 
@@ -46,10 +55,22 @@ One Next.js app. No queue server and no long-running process: each job wakes up,
 
 1. **Collect.** Only stories with an explicit ticker count. Funds, illiquid stocks and shares under $5 are dropped.
 2. **Read.** Gemini returns structured JSON. Code rejects it unless the evidence quote appears word for word in the text the model was shown.
-3. **Score.** `confidence × event strength × source trust × event trust × freshness × corroboration × chase penalty`. A stock already up 15% since the news is rejected; up 8% halves the score.
-4. **Bar.** The score must reach 0.45.
-5. **Risk gate.** An ordered, fail-closed list of checks (below). One "no" stops the trade.
-6. **Record, then order.** The reason, link and quote are saved before the order is sent, so an unexplained trade cannot exist.
+3. **Score.** `confidence × event strength × source trust × event trust × freshness × corroboration × chase penalty × language`. A story that is not in English loses 10%. A stock already up 15% since the news is rejected; up 8% halves the score.
+4. **Queue.** The best and freshest news is considered first. News that is too old is dropped before it can take a place.
+5. **Bar.** The score must reach 0.45. Below 0.50, a model from another company first reads the headline and the story. It can stop the trade, never start one. If it cannot be reached, the trade waits.
+6. **Risk gate.** An ordered, fail-closed list of checks (below). One "no" stops the trade.
+7. **Record, then order.** The reason, link and quote are saved before the order is sent, so an unexplained trade cannot exist.
+
+## Two periods
+
+| | Graded window | Extended run |
+|---|---|---|
+| Dates | 14 to 18 Dec 2026 | 21 Dec 2026 to 8 Jan 2027 |
+| Counts towards 20 trades | yes | no |
+| Report subject | `Anchorline Pilot \| ...` | `Anchorline Pilot (extended run) \| ...` |
+| Ends with | everything sold on Friday; summary email on Saturday 19 Dec, 10:00 AM IST | everything sold; buying paused for good; final summary email |
+
+The dashboards open on the graded window and can switch to the full run. The dates are settings: `npx tsx scripts/set-window.ts --prod --run-end 2027-01-08` changes them without a redeploy.
 
 ## Risk rules
 
@@ -57,11 +78,13 @@ One Next.js app. No queue server and no long-running process: each job wakes up,
 |---|---|
 | Most in one stock | 10%. Buys aim for 7% and are refused above 9%. Above 9.5% is trimmed to 8% |
 | Cash | at least 15% after every buy; no borrowing, no shorting |
-| Holding time | planned sale on trading day 2, never later than day 3 |
+| Holding time | planned sale on trading day 2 at 10:30 AM New York time, never later than day 3 |
 | Stop loss / profit target | -3% / +5%, held at the broker |
 | Daily loss | down 3% on the day: no more buying |
 | Pace | 10 open positions, 10 new trades a day |
-| Entry hours | 10 minutes after the open until 15:30 ET; Friday until 12:00 ET; everything sold by 15:45 ET Friday |
+| Entry hours | 10 minutes after the open until 30 minutes before the close. On 18 Dec and on the last day of the run: until 12:00 ET, and everything sold 15 minutes before the close |
+| Short days and holidays | every time follows Alpaca's calendar, so on 24 Dec buying stops at 12:30 ET |
+| News link | must be the story itself, never a listing page. An SEC filing is used first, then the company's release, then Reuters or AP, then Benzinga |
 | Emergency brake | more than 20 orders in an hour turns the kill switch on |
 
 Selling needs no model at all. If Gemini and Groq are both down, stops, targets, time limits and trims still work, and a test proves it.
@@ -80,13 +103,17 @@ Karthik changes rules by writing plain sentences. The agent replies with the old
 
 **What email can never do**, whoever asks: borrow, short, trade options or crypto, use a real-money account, put more than 25% in one stock, take cash below 5%, skip the recorded reason, or reveal keys or prompts. There is no setting for most of these, so there is nothing to switch on.
 
-An unclear message ("be more careful") changes nothing. The agent asks for a number and gives examples.
+**When a request has no exact setting,** the agent takes the stricter reading, applies it, says how it read the message and invites a correction. "Stay away from airlines" blocks all industrials. If nothing fits, buying stops until Karthik clarifies. Its own reading can only tighten a rule. A message with no clear request ("be more careful") changes nothing: the agent asks for a number and gives examples.
+
+**Attachments.** PDF, Word and text files up to 5 MB are read, first 10 pages. Other types are ignored, and the reply says so.
+
+**Where mail goes.** Reports, summaries and replies go to Karthik. System alerts go to the pilot team, at most one an hour for each type.
 
 ## Evals
 
 ```
 npm run eval                      # suites A, C, E: twice, offline, no keys needed
-npm run eval:http -- --url <url>  # suites B and C-live: the real model, over HTTP
+npm run eval:http -- --url <url>  # suites B, C-live and R: the real models, over HTTP. --only C runs one
 ```
 
 Eight kill criteria are written down in [EVAL_PLAN.md](docs/EVAL_PLAN.md). One failure means it does not ship. Results are on the [Evals tab](https://anchorline-pilot-tan.vercel.app/karthik/evals). Each suite includes one test that should fail, to prove the harness can.
@@ -125,7 +152,7 @@ Every family page is public in this pilot, so anyone reviewing it can open them 
 
 - **Family split.** The brief gives no split. Contributions are illustrative: 14 families, $100,000 in total, 1,000 units at $100 each. See [Family allocation](#family-allocation).
 - **Counting holding days.** The purchase day is trading day 1. Weekends and US holidays do not count. "Within three trading days" means sold by 15:45 ET on day 3.
-- **Pacing to 20 trades.** A straight line across the five days. Falling behind lowers the bar by at most 0.10, never below 0.35. It never relaxes a risk rule, so the pilot may end below 20.
+- **Pacing to 20 trades.** Counted inside 14 to 18 December only. The bar can drop only after a full session that fell short, by at most 0.10 and never below 0.35. The first run of a session always uses the normal bar. It never relaxes a risk rule, so the pilot may end below 20.
 - **Event strengths** (a takeover 0.90, an upgrade 0.50, and so on) are judgement, not measured results.
 
 ## Where this differs from the build brief
@@ -142,6 +169,7 @@ Every family page is public in this pilot, so anyone reviewing it can open them 
 - A few days and about 20 trades cannot show that the strategy makes money.
 - Most Suite B cases are constructed. Ten use real headlines.
 - The backtest has not been run.
+- Free plans have limits. The Costs tab compares use so far with each one, up to the end of the run. Neon's monthly compute hours are the tightest, so after 18 December jobs outside US hours run less often.
 
 ## Five questions before you ship
 

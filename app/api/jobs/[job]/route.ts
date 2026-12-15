@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { authorised } from "@/lib/auth";
 import { errMsg } from "@/lib/util";
 import { JOBS, runJob, type JobName } from "@/lib/jobs/runner";
+import { resting } from "@/lib/schedule";
 import { watchdog } from "@/lib/health";
 import { ingest } from "@/lib/jobs/ingest";
 import { classify } from "@/lib/jobs/classify";
@@ -17,6 +18,7 @@ async function handler(req: Request, ctx: { params: Promise<{ job: string }> }) 
   if (!authorised(req)) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
   const { job } = await ctx.params;
   if (!(JOBS as readonly string[]).includes(job)) return NextResponse.json({ error: "unknown job" }, { status: 404 });
+  if (resting(job)) return NextResponse.json({ job, status: "resting" }, { status: 202 });
   const run = async () => { const r = await runJob(job as JobName, fns[job as JobName]); await watchdog().catch((e) => console.error("[watchdog]", errMsg(e))); return r; };
   // cron-job.org hangs up after 30 seconds, so scheduled calls get an instant reply and the work continues.
   if (new URL(req.url).searchParams.get("async") === "1") { after(run); return NextResponse.json({ job, accepted: true }, { status: 202 }); }

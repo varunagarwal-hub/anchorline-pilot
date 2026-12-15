@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { and, eq } from "drizzle-orm";
 import { CAL } from "../evals/suite-a";

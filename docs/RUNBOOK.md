@@ -14,6 +14,25 @@ The key in that link is a password. Don't share the link or open it on a shared 
 
 To sell everything, Karthik emails "sell everything today". To stop the system completely, disable the entries at cron-job.org **and** the `backup-cron` workflow on GitHub. Nothing is sold automatically after that, so check open positions at Alpaca first.
 
+## Change dates or the planned sale time
+
+```
+npx tsx scripts/set-window.ts --prod                        # show the run dates
+npx tsx scripts/set-window.ts --prod --run-end 2027-01-08   # change the last day
+npx tsx scripts/operator-exit.ts --prod                     # show what the 10:30 change would move
+npx tsx scripts/operator-exit.ts --prod --apply             # make it, as a recorded rules version
+```
+
+## Go back to the app from before 16 December
+
+The older app cannot read the new rules and would stop, so the order matters. Only do this while the market is closed and before any trade has been opened by the new app.
+
+1. `npx tsx scripts/operator-exit.ts --prod --undo`
+2. `vercel rollback <previous deployment>`
+3. Check `/api/health`.
+
+After the new app has bought something, fix forward instead: the older app does not recognise the new order names.
+
 ## Run a job again
 
 Jobs are safe to repeat. A report is never sent twice for the same day.
@@ -37,6 +56,7 @@ If you change `CRON_SECRET`, also run `npx tsx scripts/cron-setup.ts` (or edit t
 
 | Email subject | Meaning | Do this |
 |---|---|---|
+| Any alert | Goes to `ALERT_TO`, not to Karthik. At most one an hour for each type | See below |
 | *job* not running | No good run for 30 minutes in market hours | Check cron-job.org history, then run the job by hand and read the error |
 | Daily loss limit reached | Down 3% since yesterday's close. Buying stopped for today | Nothing. It resets tomorrow |
 | Order-rate brake tripped | More than 20 orders in an hour. Kill switch is on | Look for repeated orders in the Trades tab. Turn the switch off only when you understand why |

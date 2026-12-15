@@ -14,6 +14,8 @@ async function api(method: string, path: string, body?: unknown): Promise<any> {
   }
 }
 const existing: { jobId: number; title: string }[] = (await api("GET", "/jobs")).jobs;
+// Entries from an older, longer schedule are switched off, not deleted.
+for (const j of existing.filter((x) => /^anchorline \d+ /.test(x.title) && !CRONS.some((c, i) => x.title === `anchorline ${i + 1} ${c.job}`))) { await api("PATCH", `/jobs/${j.jobId}`, { job: { enabled: false } }); console.log(`switched off ${j.title}`); await wait(1500); }
 for (const [i, c] of CRONS.entries()) {
   const title = `anchorline ${i + 1} ${c.job}`, old = existing.find((j) => j.title === title);
   const job = { title, enabled, saveResponses: true, url: `${APP_BASE_URL.replace(/\/$/, "")}/api/jobs/${c.job}?async=1`, requestMethod: 0, schedule: { timezone: c.timezone, expiresAt: 0, hours: c.hours, minutes: c.minutes, wdays: c.wdays, mdays: [-1], months: [-1] }, extendedData: { headers: { Authorization: `Bearer ${secret}` } }, notification: { onFailure: true, onSuccess: false, onDisable: true } };
