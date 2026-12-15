@@ -1,8 +1,7 @@
 "use client";
 import { Check, Copy } from "lucide-react";
-import { Tooltip as T } from "radix-ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ago, clockEt, clockIst, num, pct, signedPct, signedUsd, usd } from "@/lib/format";
 
 const sub = (cb: () => void) => { const i = setInterval(cb, 15e3); return () => clearInterval(i); };
@@ -22,21 +21,22 @@ export function AutoRefresh() {
 const FMT = { usd, usd0: (n: number) => usd(n, 0), signedUsd, signedPct, pct, int: (n: number) => num(n) };
 /** Tweens to a new value and briefly lights up green or red. `intro` also counts up on first view. The server always prints the real number. */
 export function NumberTicker({ value, format, intro, className }: { value: number; format: keyof typeof FMT; intro?: boolean; className?: string }) {
-  const [shown, set] = useState(value), [flash, setFlash] = useState(0), prev = useRef<number | null>(null);
+  const text = useRef<HTMLSpanElement>(null), [flash, setFlash] = useState(0), prev = useRef<number | null>(null);
   useEffect(() => {
     const first = prev.current === null, from = first ? (intro ? value * 0.96 : value) : prev.current!;
     prev.current = value;
+    // Written straight to the page, so a count-up never re-renders React.
+    const set = (n: number) => { if (text.current) text.current.textContent = FMT[format](n); };
     if (from === value || reducedMotion()) { set(value); return; }
     let raf = 0; const t0 = performance.now(), ms = first ? 900 : 600;
     if (!first) { setFlash(value > from ? 1 : -1); setTimeout(() => setFlash(0), 120); }
     const step = (t: number) => { const k = Math.min(1, (t - t0) / ms); set(k === 1 ? value : from + (value - from) * (1 - (1 - k) ** 3)); if (k < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(raf); set(value); };
-  }, [value, intro]);
-  return <span className={`relative inline-block ${className ?? ""}`}><span aria-hidden className={`flash ${flash ? "flash-on" : ""}`} style={{ background: flash < 0 ? "var(--bad)" : "var(--good)" }} /><span aria-hidden>{FMT[format](shown)}</span><span className="sr-only">{FMT[format](value)}</span></span>;
+  }, [value, intro, format]);
+  return <span className={`relative inline-block ${className ?? ""}`}><span aria-hidden className={`flash ${flash ? "flash-on" : ""}`} style={{ background: flash < 0 ? "var(--bad)" : "var(--good)" }} /><span aria-hidden ref={text} suppressHydrationWarning>{FMT[format](value)}</span><span className="sr-only">{FMT[format](value)}</span></span>;
 }
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [ok, set] = useState(false);
   return <button type="button" aria-label={ok ? "Copied" : label} onClick={() => navigator.clipboard.writeText(text).then(() => { set(true); setTimeout(() => set(false), 1500); }, () => {})} className="grid size-8 flex-none place-items-center rounded-lg text-mute hover:bg-hover hover:text-ink">{ok ? <Check className="size-4 text-good" /> : <Copy className="size-4" />}</button>;
 }
-export const Tip = ({ text, side = "top", children }: { text: ReactNode; side?: "top" | "right"; children: ReactNode }) => <T.Provider delayDuration={150}><T.Root><T.Trigger asChild>{children}</T.Trigger><T.Portal><T.Content side={side} sideOffset={8} className="page-in z-50 max-w-64 rounded-lg border border-line-strong bg-raised px-3 py-2 text-[13px] text-soft shadow-xl">{text}</T.Content></T.Portal></T.Root></T.Provider>;

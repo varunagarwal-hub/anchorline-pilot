@@ -41,7 +41,7 @@ export const getTape = cache(async (full: boolean): Promise<TapeItem[]> => {
 });
 
 export type Activity = { id: string; kind: "news" | "rejected" | "buy" | "sell" | "rule" | "mail" | "refused"; title: string; detail?: string; at: number; href?: string; pnl?: number | null };
-export async function getActivity(limit = 14): Promise<Activity[]> {
+export async function getActivity(limit = 12): Promise<Activity[]> {
   const [ts, sig, rules, inn, out, runs] = await Promise.all([getTrades(),
     db().select().from(signals).where(and(eq(signals.decision, "rejected"))).orderBy(desc(sql`coalesce(${signals.decidedAt}, ${signals.createdAt})`)).limit(6),
     db().select().from(rulesVersions).where(ne(rulesVersions.createdBy, "seed")).orderBy(desc(rulesVersions.id)).limit(4),

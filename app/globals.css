@@ -67,6 +67,8 @@ button { cursor:pointer; } button:disabled { cursor:not-allowed; }
 .shell-nav { width:var(--nav-w); } .shell-main { margin-left:var(--nav-w); }
 body:has(.shell-main) .shell-banner { margin-left:var(--nav-w); }
 html[data-nav="mini"] { --nav-w:72px; } html[data-nav="mini"] .nav-text { display:none; } html[data-nav="mini"] .nav-flip { transform:rotate(180deg); }
+.nav-tip { display:none; position:absolute; left:calc(100% + 10px); z-index:50; white-space:nowrap; padding:6px 10px; border-radius:8px; border:1px solid var(--line-strong); background:var(--raised); color:var(--soft); font-size:13px; pointer-events:none; }
+@media (max-width:1099px) { :is(a:hover, a:focus-visible) > .nav-tip { display:block; } } html[data-nav="mini"] :is(a:hover, a:focus-visible) > .nav-tip { display:block; }
 @media (max-width:1099px) { :root { --nav-w:72px; } .nav-text, .nav-toggle { display:none !important; } }
 @media (max-width:767px) { :root { --nav-w:0px; } .shell-main { padding-bottom:76px; } }
 

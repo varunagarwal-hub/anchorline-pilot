@@ -19,7 +19,8 @@ export function LandingFx() {
         gsap.to("[data-mesh]", { yPercent: 18, ease: "none", scrollTrigger: { trigger: "[data-hero]", start: "top top", end: "bottom top", scrub: true } });
         const wide = window.matchMedia("(min-width:1024px)").matches, span = { trigger: "[data-pipe]", start: "top 85%", end: wide ? "clamp(top 40%)" : "clamp(bottom 70%)", scrub: 0.6 };
         gsap.fromTo("[data-pipe-line]", wide ? { scaleX: 0 } : { scaleY: 0 }, { ...(wide ? { scaleX: 1 } : { scaleY: 1 }), ease: "none", scrollTrigger: span });
-        gsap.from("[data-step]", { opacity: 0.3, y: 22, stagger: 0.6, duration: 1, ease: "power2.out", scrollTrigger: span });
+        gsap.from("[data-step] > :first-child", { opacity: 0.2, scale: 0.8, stagger: 0.6, duration: 1, ease: "power2.out", scrollTrigger: span });
+        gsap.from("[data-step] > :last-child", { y: 22, stagger: 0.6, duration: 1, ease: "power2.out", scrollTrigger: span });
       });
       off = () => { ctx.revert(); gsap.ticker.remove(tick); lenis.destroy(); };
     };
