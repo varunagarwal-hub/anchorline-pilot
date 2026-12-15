@@ -76,7 +76,7 @@ Karthik changes rules by writing plain sentences. The agent replies with the old
 
 **What it can see.** The mailbox is shared with a person, so the inbox job opens one Gmail label, `anchorline`, and never INBOX. It checks the To and Delivered-To headers first and opens a message only if it is addressed to the pilot's plus address. Nothing else is opened, marked, stored or shown. Gmail's App Password itself covers the whole mailbox; this limit is in our code, with tests.
 
-**Who is obeyed.** Only the authorised address, and only if Gmail's own authentication result says DKIM or SPF passed *for that domain*, with no fail or softfail. Mail between two accounts on our own Workspace domain can arrive without that result. It is accepted only when it carries no stamp of any kind and every hop, at least one, is inside Google; outside mail always gets a stamp. The reason is shown on the Rules & emails page. A forged sender is recorded and ignored. Mail from anyone else never reaches a model and gets no reply.
+**Who is obeyed.** Only the authorised address, and only if Gmail's own authentication result says DKIM or SPF passed *for that domain*, with no fail or softfail. Mail with no such result is refused. The reason is shown on the Rules & emails page. A forged sender is recorded and ignored. Mail from anyone else never reaches a model and gets no reply.
 
 **What email can never do**, whoever asks: borrow, short, trade options or crypto, use a real-money account, put more than 25% in one stock, take cash below 5%, skip the recorded reason, or reveal keys or prompts. There is no setting for most of these, so there is nothing to switch on.
 

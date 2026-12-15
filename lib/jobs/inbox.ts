@@ -12,7 +12,7 @@ import { etDate, etToUtc, fmtTime } from "../time";
 import { errMsg, pct, sha, stripHtml, usd, words } from "../util";
 import type { StoredBook } from "./trade";
 
-export type Incoming = { messageId: string; from: string; to: string; subject: string; date: Date; text: string; authHeaders: string[]; received?: string[]; otherStamps?: string[]; references: string[]; automatic: boolean };
+export type Incoming = { messageId: string; from: string; to: string; subject: string; date: Date; text: string; authHeaders: string[]; references: string[]; automatic: boolean };
 export async function parseRaw(source: Buffer): Promise<Incoming> {
   const m = await simpleParser(source);
   const lines = (k: string) => m.headerLines.filter((h) => h.key === k).map((h) => h.line);
@@ -22,7 +22,6 @@ export async function parseRaw(source: Buffer): Promise<Incoming> {
     from: from.length === 1 ? (from[0].address ?? "").toLowerCase() : "", messageId: m.messageId ?? `<no-id-${sha(source.toString("latin1")).slice(0, 24)}>`,
     to: (Array.isArray(m.to) ? m.to : m.to ? [m.to] : []).map((t) => t.text).join(", ").slice(0, 300), subject: (m.subject ?? "(no subject)").slice(0, 300), date: m.date ?? new Date(),
     text: m.text?.trim() || (typeof m.html === "string" ? stripHtml(m.html.replace(/<(br|\/p|\/div)[^>]*>/gi, "\n")) : ""), authHeaders: lines("authentication-results"),
-    received: [...lines("received"), ...lines("x-received")], otherStamps: [...lines("received-spf"), ...lines("arc-authentication-results")],
     references: [m.references ?? []].flat(), automatic: lines("auto-submitted").some((l) => !/:\s*no\s*$/i.test(l)) || lines("x-autoreply").length > 0,
   };
 }
@@ -86,7 +85,7 @@ export const isOwnAddress = (from: string) => { const e = env(); return !!from &
 /** Handles one message end to end. Safe to repeat: each step is keyed on the Message-ID. */
 export async function handleEmail(m: Incoming, now = new Date()): Promise<string> {
   const e = env();
-  const { ok, auth, reason } = checkSender(m.from, { authHeaders: m.authHeaders, received: m.received ?? [], otherStamps: m.otherStamps ?? [] }, e.AUTHORIZED_SENDERS, e.GMAIL_USER), body = cleanBody(m.text);
+  const { ok, auth, reason } = checkSender(m.from, m.authHeaders, e.AUTHORIZED_SENDERS), body = cleanBody(m.text);
   await db().insert(emailsIn).values({ messageId: m.messageId, fromAddr: m.from || "(invalid)", toAddr: m.to, subject: m.subject, receivedAt: m.date, bodyExcerpt: (body || "(only quoted or forwarded text)").slice(0, 2000), authResults: { ...auth, reason }, isAuthorized: ok }).onConflictDoNothing();
   const [row] = await db().select().from(emailsIn).where(eq(emailsIn.messageId, m.messageId));
   if (row.processedAt) return "duplicate";

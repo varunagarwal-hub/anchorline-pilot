@@ -29,25 +29,13 @@ export function parseAuth(headers: string[], fromAddr: string): AuthResult {
 /** With a Gmail stamp: it must pass for the sender's own domain, and nothing in it may say fail or softfail. */
 export const isAuthorized = (from: string, auth: AuthResult, allowed: string[]) => allowed.includes(from.toLowerCase()) && auth.trusted && auth.aligned && !auth.failed && auth.dmarc !== "fail";
 
-export type Route = { authHeaders: string[]; /** Received and X-Received, newest first */ received: string[]; /** Received-SPF and ARC results: signs that the mail came through an outside-facing server */ otherStamps: string[] };
-/** Google handing mail to itself: "by <Google host> with SMTP id ...". No "from" part, so no connecting machine and no outside IP address. */
-const INTERNAL_HOP = /^(x-)?received:\s*by\s+(2002:a[0-9a-f]{2}:[0-9a-f:]+|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.google\.com)\s+with\s+smtp\s+id\s+[\w.-]+\s*;[^;[\]]*$/i;
-export const onlyInternalHops = (received: string[]) => received.some((l) => /^received:/i.test(l)) && received.every((l) => INTERNAL_HOP.test(l.replace(/\s+/g, " ").trim()));
-/**
- * Who sent it, and why we believe that.
- * Mail between two accounts on the same Workspace domain can arrive without Gmail's stamp. Outside mail always passes Gmail's MX and gets one,
- * so "no stamp of any kind, and at least one hop, all inside Google" is accepted for an authorised address on the mailbox's own domain. Anything else is refused.
- */
-export function checkSender(from: string, r: Route, allowed: string[], mailbox: string | undefined): { ok: boolean; auth: AuthResult; reason: string } {
-  const auth = parseAuth(r.authHeaders, from), no = (reason: string) => ({ ok: false, auth, reason }), domain = (a?: string) => a?.split("@")[1]?.toLowerCase();
+/** Who sent it, and why we believe that. Mail without Gmail's stamp is always refused: real mail, internal mail included, carries one. Only a self-send does not. */
+export function checkSender(from: string, authHeaders: string[], allowed: string[]): { ok: boolean; auth: AuthResult; reason: string } {
+  const auth = parseAuth(authHeaders, from), no = (reason: string) => ({ ok: false, auth, reason });
   if (!allowed.includes(from.toLowerCase())) return no("sender is not authorised");
-  if (r.authHeaders.length) {
-    if (auth.failed) return no("Gmail's check shows a fail or softfail");
-    return isAuthorized(from, auth, allowed) ? { ok: true, auth, reason: "verified by Gmail's stamp" } : no("Gmail's check does not vouch for this sender");
-  }
-  if (!domain(mailbox) || domain(from) !== domain(mailbox)) return no("no Gmail stamp on mail from outside our domain");
-  if (r.otherStamps.length || !onlyInternalHops(r.received)) return no("no Gmail stamp, and the delivery path is not purely internal");
-  return { ok: true, auth, reason: "internal, verified by delivery path" };
+  if (!authHeaders.length) return no("no Gmail stamp");
+  if (auth.failed) return no("Gmail's check shows a fail or softfail");
+  return isAuthorized(from, auth, allowed) ? { ok: true, auth, reason: "verified by Gmail's stamp" } : no("Gmail's check does not vouch for this sender");
 }
 
 /* ---------- 2. Send less ---------- */
