@@ -7,3 +7,4 @@ node_modules
 next-env.d.ts
 coverage
 docs/mesa_ai_course_notes.txt
+.claude

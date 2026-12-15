@@ -13,5 +13,5 @@ export function stripHtml(s: string) {
 /** Only http(s) links may ever be stored or rendered. */
 export const safeUrl = (u: unknown) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
 export const usd = (n: number, d = 2) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
-export const pct = (n: number, d = 2) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(d)}%`;
+export const pct = (n: number, d = 2) => `${n >= 0 ? "+" : "-"}${Math.abs(n).toFixed(d)}%`;
 export const words = (s: string) => s.replace(/_/g, " ");

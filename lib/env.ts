@@ -30,6 +30,8 @@ export function env(): Env {
   if (cached) return cached;
   const r = schema.safeParse(process.env);
   if (!r.success) throw new Error("INVALID ENVIRONMENT: " + r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  // `next dev` always talks to the dev branch. Only a production build reads the live database.
+  if (process.env.NODE_ENV === "development") r.data.DATABASE_URL = process.env.DATABASE_URL_DEV || undefined;
   return (cached = r.data);
 }
 export const resetEnv = () => { cached = undefined; };

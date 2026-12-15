@@ -29,7 +29,7 @@ export async function addSignal(symbol: string, published: Date, o: Partial<type
 function steps(date: string) { const out: Date[] = []; for (let t = +etToUtc(date, "09:35"); t <= +etToUtc(date, "15:55"); t += 10 * 60e3) out.push(new Date(t)); return out; }
 
 export type SimLog = { violations: Record<number, string[]>; completed: number; opened: number; reasons: Record<string, number>; maxWeight: number };
-export async function fiveDays(): Promise<SimLog> {
+export async function fiveDays(until?: Date): Promise<SimLog> {
   process.env.PILOT_START_DATE = "2026-12-14"; process.env.PILOT_END_DATE = "2026-12-18"; resetEnv();
   await testDb(); captureMail();
   // Every provider is "down" for the whole simulation: entries on stored signals and all exits must not notice (K8).
@@ -38,6 +38,7 @@ export async function fiveDays(): Promise<SimLog> {
   const v: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [], 7: [], 8: [] };
   let name = 0, over = new Set<string>(), maxWeight = 0;
   for (const d of DAYS) for (const t of steps(d)) {
+    if (until && t > until) break;
     b.advance(t);
     if (["09:35", "10:35", "11:35", "13:35"].includes(etTime(t))) for (let k = 0; k < 2; k++, name++) await addSignal(`S${String.fromCharCode(65 + (name % 26))}`, new Date(+t - 20 * 60e3), name % 7 === 6 ? { llmConfidence: 0.3 } : {});
     await decide();

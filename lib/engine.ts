@@ -48,7 +48,7 @@ export async function enterTrade(a: { signal: Signal; gate: Extract<GateResult, 
   const stop = round2(a.ask * (1 - p.stop_loss_pct / 100)), take = round2(Math.max(a.ask * (1 + p.take_profit_pct / 100), g.limitPrice + 0.02));
   const [asset] = await db().select().from(assetCache).where(eq(assetCache.symbol, s.symbol));
   const trust = Number(s.scoreBreakdown?.source_weight ?? 0);
-  const rationale = `Bought ${g.qty} ${s.symbol} at ~$${a.ask.toFixed(2)} because ${SOURCE_NAMES[s.source] ?? s.source} reported ${words(s.eventType)} on ${fmtTime(s.publishedAt)}: "${s.evidenceQuote}". Score ${s.score!.toFixed(2)} (confidence ${s.llmConfidence.toFixed(2)}, source trust ${trust.toFixed(2)}). Plan: exit by ${fmtTime(plannedExitAt)} or at +${p.take_profit_pct}% / −${p.stop_loss_pct}%. News: ${s.evidenceUrl}`;
+  const rationale = `Bought ${g.qty} ${s.symbol} at ~$${a.ask.toFixed(2)} because ${SOURCE_NAMES[s.source] ?? s.source} reported ${words(s.eventType)} on ${fmtTime(s.publishedAt)}: "${s.evidenceQuote}". Score ${s.score!.toFixed(2)} (confidence ${s.llmConfidence.toFixed(2)}, source trust ${trust.toFixed(2)}). Plan: exit by ${fmtTime(plannedExitAt)} or at +${p.take_profit_pct}% or -${p.stop_loss_pct}%. News: ${s.evidenceUrl}`;
   // The reason is written down before the order exists, so an unexplained trade is impossible.
   const [row] = await db().insert(trades).values({
     id, symbol: s.symbol, companyName: asset?.name, sector: asset?.sector, signalId: s.id, clusterId: s.clusterId, source: s.source, eventType: s.eventType, newsUrl: s.evidenceUrl, evidenceQuote: s.evidenceQuote,

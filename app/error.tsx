@@ -1,0 +1,2 @@
+"use client";
+export default function Err({ reset }: { reset: () => void }) { return <div className="py-16"><h1 className="text-xl font-semibold">This page could not load its data</h1><p className="mt-2 text-mute">The trading system runs separately and is not affected. Try again in a moment.</p><button onClick={reset} className="mt-4 rounded-md border border-line bg-card px-4 py-2">Try again</button></div>; }
