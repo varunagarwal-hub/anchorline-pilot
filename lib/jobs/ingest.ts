@@ -5,7 +5,9 @@ import { missingEnv } from "../env";
 import { assignCluster } from "../cluster";
 import { fetch8k, fetchAlpacaNews, fetchRss, fetchSector, filingSnippet, RSS_FEEDS, type RawItem } from "../sources";
 import { getState, setState } from "../state";
+import { isListingUrl } from "../source-quality";
 import { errMsg, sha } from "../util";
+import { runEnded } from "./end";
 
 const ETF = /\b(ETF|ETN|iShares|ProShares|SPDR|Direxion|WisdomTree|Index Fund|Grayscale|Trust Units|\dX (?:Long|Short|Bull|Bear))\b/i;
 export type Universe = { ok: true; asset: typeof assetCache.$inferSelect } | { ok: false; reason: string };
@@ -31,6 +33,7 @@ export async function universe(symbol: string): Promise<Universe> {
 }
 
 export async function ingest() {
+  if (await runEnded()) return { skipped: "the run has ended" };
   const now = new Date(), deadline = Date.now() + 42_000, errors: Record<string, string> = {}, fetched: Record<string, number> = {};
   const since = new Date((await getState<string>("alpaca_news_cursor")) ?? now.getTime() - 18 * 3600e3);
   const jobs: [string, () => Promise<RawItem[]>][] = [["alpaca_benzinga", () => fetchAlpacaNews(since)], ["sec_8k", fetch8k], ...RSS_FEEDS.map(([s, u]) => [s, () => fetchRss(s, u)] as [string, () => Promise<RawItem[]>])];
@@ -58,6 +61,7 @@ export async function ingest() {
     if (Date.now() > deadline) return;
     try {
       if (now.getTime() - +it.publishedAt > 18 * 3600e3) return await skip(it.id, "older than 18 hours");
+      if (isListingUrl(it.url)) return await skip(it.id, "the link is a listing page, not a story");
       if (!it.symbols.length) return await skip(it.id, it.source === "fed" ? "macro news: no single stock to trade" : "no explicit stock ticker");
       if (it.symbols.length > 3) return await skip(it.id, `round-up covering ${it.symbols.length} stocks`);
       const dup = await db().select({ id: newsItems.id }).from(newsItems).where(and(eq(newsItems.contentHash, it.contentHash), inArray(newsItems.status, ["pending", "classified", "queued_retry"]))).limit(2);

@@ -7,7 +7,9 @@ export type EventType = (typeof EVENT_TYPES)[number];
 export const SOURCES = ["alpaca_benzinga", "sec_8k", "globenewswire", "prnewswire", "businesswire", "fed", "finnhub"] as const;
 export const SECTORS = ["technology", "healthcare", "financials", "energy", "utilities", "real_estate", "consumer", "industrials", "materials", "communications", "other"] as const;
 
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use HH:MM, 24-hour ET");
+/** Reports may only ever go to the school's own domain. */
+export const REPORT_DOMAIN = /^[a-z0-9._%-]+(\+[a-z0-9._-]+)?@pg27\.mesaschool\.co$/;
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use HH:MM, 24-hour");
 const symbols = z.array(z.string().trim().toUpperCase().regex(/^[A-Z][A-Z.]{0,6}$/));
 const iso = z.iso.datetime({ offset: true });
 
@@ -29,6 +31,7 @@ export const RulesSchema = z.strictObject({
   no_entry_after_et: hhmm,
   final_day_no_entry_after_et: hhmm,
   final_day_flatten_et: hhmm,
+  time_exit_et: hhmm,
   daily_loss_circuit_breaker_pct: z.number().min(0.5).max(10),
   max_orders_per_hour: z.int().min(1).max(40),
   min_score: z.number().min(0.35).max(1),
@@ -36,13 +39,18 @@ export const RulesSchema = z.strictObject({
   blocked_sectors: z.array(z.enum(SECTORS)),
   allowed_sectors: z.array(z.enum(SECTORS)).nullable(),
   allowed_event_types: z.array(z.enum(EVENT_TYPES)).nullable(),
+  blocked_event_types: z.array(z.enum(EVENT_TYPES)),
   blocked_sources: z.array(z.enum(SOURCES)),
   min_independent_sources: z.int().min(1).max(3),
   min_price_usd: z.number().min(5).max(1000),
+  max_price_usd: z.number().min(5).max(1e6).nullable(),
   min_avg_dollar_volume_usd: z.number().min(20e6).max(5e9),
   trading_paused: z.boolean(),
   pause_until: iso.nullable(),
   sell_everything_at: iso.nullable(),
+  no_trading_days: z.array(z.iso.date()).max(60),
+  report_time_ist: hhmm,
+  report_extra_recipients: z.array(z.string().trim().toLowerCase().regex(REPORT_DOMAIN)).max(10),
 });
 export type Rules = z.infer<typeof RulesSchema>;
 export const RulesPatch = RulesSchema.partial();
@@ -51,10 +59,10 @@ export type RulesPatch = z.infer<typeof RulesPatch>;
 export const DEFAULT_RULES: Rules = {
   max_position_pct: 10, target_position_pct: 7, min_cash_pct: 15, max_open_positions: 10, max_new_trades_per_day: 10,
   max_hold_trading_days: 3, planned_hold_trading_days: 2, stop_loss_pct: 3, take_profit_pct: 5,
-  no_entry_first_minutes: 10, no_entry_after_et: "15:30", final_day_no_entry_after_et: "12:00", final_day_flatten_et: "15:45",
+  no_entry_first_minutes: 10, no_entry_after_et: "15:30", final_day_no_entry_after_et: "12:00", final_day_flatten_et: "15:45", time_exit_et: "15:45",
   daily_loss_circuit_breaker_pct: 3, max_orders_per_hour: 20, min_score: 0.45,
-  blocked_symbols: [], blocked_sectors: [], allowed_sectors: null, allowed_event_types: null, blocked_sources: [], min_independent_sources: 1,
-  min_price_usd: 5, min_avg_dollar_volume_usd: 20e6, trading_paused: false, pause_until: null, sell_everything_at: null,
+  blocked_symbols: [], blocked_sectors: [], allowed_sectors: null, allowed_event_types: null, blocked_event_types: [], blocked_sources: [], min_independent_sources: 1,
+  min_price_usd: 5, max_price_usd: null, min_avg_dollar_volume_usd: 20e6, trading_paused: false, pause_until: null, sell_everything_at: null, no_trading_days: [], report_time_ist: "19:30", report_extra_recipients: [],
 };
 
 /** Cross-field consistency: a smaller cap drags the target and planned hold down with it. */

@@ -20,6 +20,10 @@ const schema = z.object({
   SEC_USER_AGENT: opt,
   PILOT_START_DATE: z.iso.date().default("2026-12-14"),
   PILOT_END_DATE: z.iso.date().default("2026-12-18"),
+  // The graded window ends on PILOT_END_DATE. The pilot keeps running until this date so it can still be reviewed.
+  RUN_END_DATE: z.iso.date().default("2027-01-08"),
+  // System alerts go to whoever runs the pilot, never to the investment head.
+  ALERT_TO: opt,
   APP_BASE_URL: opt.transform((v) => v?.replace(/\/$/, "")),
   DAILY_LLM_BUDGET_USD: z.coerce.number().positive().default(2),
   TRADING_ENABLED: z.string().default("true").transform((v) => v.trim().toLowerCase() === "true"),
@@ -57,4 +61,6 @@ export const secUserAgent = () => {
   const e = env();
   return e.SEC_USER_AGENT || (e.PILOT_EMAIL ? `Anchorline Pilot ${e.PILOT_EMAIL}` : undefined);
 };
+/** Without ALERT_TO, alerts go to the mailbox behind the plus address. */
+export const alertTo = () => env().ALERT_TO || env().PILOT_EMAIL?.replace(/\+[^@]*/, "") || env().GMAIL_USER || "";
 export const appUrl = () => env().APP_BASE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");

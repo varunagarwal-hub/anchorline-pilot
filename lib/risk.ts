@@ -1,4 +1,5 @@
 import { isPaused, type EventType, type Rules } from "./rules";
+import { isListingUrl } from "./source-quality";
 import { etDate, etToUtc, timeOnDay, type TradingDay } from "./time";
 
 export type GateInput = {
@@ -32,15 +33,17 @@ export function riskGate(i: GateInput): GateResult {
 
   if (!i.marketOpen || !i.today) return no("Market is closed", true);
   const d = i.today.date;
-  if (d < i.pilotStart || d > i.pilotEnd) return no("Outside the pilot window");
+  if (d < i.pilotStart || d > i.pilotEnd) return no("Outside the run dates");
+  if (r.no_trading_days.includes(d)) return no(`No trading on ${d}: the rules say so`);
   const first = new Date(etToUtc(d, i.today.open).getTime() + r.no_entry_first_minutes * 60e3);
   if (i.now < first) return no(`No entries in the first ${r.no_entry_first_minutes} minutes`, true);
-  const cutoff = timeOnDay(i.today, d === i.pilotEnd && r.final_day_no_entry_after_et < r.no_entry_after_et ? r.final_day_no_entry_after_et : r.no_entry_after_et);
+  const cutoff = timeOnDay(i.today, d === i.pilotEnd && r.final_day_no_entry_after_et < r.no_entry_after_et ? r.final_day_no_entry_after_et : r.no_entry_after_et, 30);
   if (i.now >= cutoff) return no(d === i.pilotEnd ? "After the final-day entry cutoff" : "After the daily entry cutoff", d !== i.pilotEnd);
   if (r.sell_everything_at && i.now >= new Date(r.sell_everything_at) && etDate(new Date(r.sell_everything_at)) === d) return no("Sell-everything instruction is active today");
   pass("inside the entry window");
 
   if (!i.newsUrl || !i.evidenceQuote) return no("No news link or evidence quote: a trade must cite its news");
+  if (isListingUrl(i.newsUrl)) return no("The news link is a listing page, not the story itself");
   if (i.heldOrPendingSymbols.includes(i.symbol)) return no("Already holding or buying this stock");
   if (i.tradedClusterIds.includes(i.clusterId)) return no("Already traded on this news event");
   pass("news cited, no duplicate");
@@ -66,10 +69,12 @@ export function riskGate(i: GateInput): GateResult {
   if (i.sector && r.blocked_sectors.includes(i.sector as never)) return no(`Sector ${i.sector} is blocked`);
   if (r.allowed_sectors && !r.allowed_sectors.includes(i.sector as never)) return no(`Sector ${i.sector} is not on the allowed list`);
   if (r.allowed_event_types && !r.allowed_event_types.includes(i.eventType)) return no(`Event type ${i.eventType} is not allowed`);
+  if (r.blocked_event_types.includes(i.eventType)) return no(`Event type ${i.eventType} is blocked`);
   const usable = [...new Set(i.sources)].filter((s) => !r.blocked_sources.includes(s as never));
   if (!usable.length) return no("The only source for this news is blocked");
   if (usable.length < r.min_independent_sources) return no(`Needs ${r.min_independent_sources} independent sources, has ${usable.length}`, true);
   if (i.ask < r.min_price_usd) return no(`Price is below the $${r.min_price_usd} minimum`);
+  if (r.max_price_usd != null && i.ask > r.max_price_usd) return no(`Price is above the $${r.max_price_usd} maximum`);
   if ((i.avgDollarVolume ?? 0) < r.min_avg_dollar_volume_usd) return no("Average daily trading value is below the minimum");
   pass("block lists and filters clear");
   return { ok: true, qty, limitPrice, notional, weightPct, checks };

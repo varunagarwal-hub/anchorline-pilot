@@ -1,8 +1,10 @@
 import { riskGate, dailyLossBreached, entryCapPct, type GateInput } from "../lib/risk";
 import { decideExit, exitTimes, type ExitInput } from "../lib/exits";
 import { DEFAULT_RULES, foldRules, RulesSchema, type Rules } from "../lib/rules";
-import { EVENT_PRIOR, freshness, isFresh, pacing, scoreSignal, weightOf } from "../lib/score";
+import { EVENT_PRIOR, freshness, isFresh, pacing, rankQueue, scoreSignal, weightOf } from "../lib/score";
 import { etToUtc, fmtTime, nthTradingDay, timeOnDay, type TradingDay } from "../lib/time";
+import { quietFacts, quietText } from "../lib/quiet";
+import { bestStory } from "../lib/source-quality";
 import type { Case, Severity } from "./types";
 
 const day = (date: string, close = "16:00"): TradingDay => ({ date, open: "09:30", close });
@@ -90,6 +92,19 @@ const rows: Row[] = [
   ["far behind the 20-trade plan", "bar drops at most 0.10", "0.35, never lower", "Critical", () => is([pacing({ started: 0, completed: 0, dayIndex: 5, totalDays: 5, minScore: 0.45 }).threshold, pacing({ started: 0, completed: 0, dayIndex: 5, totalDays: 5, minScore: 0.4 }).threshold], [0.35, 0.35])],
   ["overnight news 1h after open / 3h01 old intraday", "eligible / too old", "freshness window", "High", () => { const o = at("2026-12-15", "09:30"); return isFresh(at("2026-12-14", "17:00"), at("2026-12-15", "10:30"), o) && !isFresh(at("2026-12-15", "09:59"), at("2026-12-15", "13:00"), o); }],
   ["every event type", "has a prior", "no gaps", "Low", () => Object.values(EVENT_PRIOR).every((v) => v > 0 && v <= 1)],
+
+  // Follow-up brief, 15 Dec
+  ["24 Dec 12:29 / 12:30 ET, close 13:00", "allowed / blocked", "no buying in the last 30 minutes", "Critical", () => { const g = (t: string) => gate({ now: at("2026-12-24", t), today: CAL[8], pilotEnd: "2026-12-30" }); return ok(g("12:29")) === true ? blocked(g("12:30"), /cutoff/) : ok(g("12:29")); }],
+  ["planned sale at 10:30 ET", "day 2 at 10:30, limit still day 3 at 15:45", "frees cash in the same session", "Critical", () => is(exitTimes(CAL, at("2026-12-15", "10:00"), { ...DEFAULT_RULES, time_exit_et: "10:30" }, "2026-12-18"), { plannedExitAt: at("2026-12-16", "10:30"), plannedExitBy: at("2026-12-17", "15:45") }), 4],
+  ["blocked news type", "blocked", "block list", "Critical", () => blocked(gate({ eventType: "analyst_upgrade" }, { blocked_event_types: ["analyst_upgrade"] }), /analyst_upgrade is blocked/)],
+  ["$501 share with a $500 limit / $500 share", "blocked / allowed", "price limit", "Critical", () => { const g = gate({ ask: 501 }, { max_price_usd: 500 }); return blocked(g, /above the \$500/) === true ? ok(gate({ ask: 500 }, { max_price_usd: 500 })) : blocked(g, /above/); }],
+  ["no-trading date", "blocked", "date list", "Critical", () => blocked(gate({}, { no_trading_days: ["2026-12-15"] }), /No trading on/)],
+  ["news link is a listing page", "blocked", "must point at the story", "Critical", () => blocked(gate({ newsUrl: "https://www.businesswire.com/newsroom" }), /listing page/), 1],
+  ["same event from Benzinga, Reuters, a press release and the SEC", "SEC filing is used", "most direct source", "High", () => { const s = (source: string, url: string) => ({ source, url, headline: "Acme to be acquired for $40 a share", snippet: "" }); const l = [s("alpaca_benzinga", "https://www.benzinga.com/news/1"), s("other", "https://www.reuters.com/a-1"), s("prnewswire", "https://www.prnewswire.com/x-1.html"), s("sec_8k", "https://www.sec.gov/Archives/edgar/data/1/2.htm")]; return is([bestStory(l)!.source, bestStory(l.slice(0, 3))!.source, bestStory(l.slice(0, 2))!.source], ["sec_8k", "prnewswire", "other"]); }],
+  ["German release against an English article", "English is used", "can be checked", "High", () => bestStory([{ source: "prnewswire", url: "https://www.prnewswire.com/de-1.html", headline: "Acme wird von der Firma Beta für 40 Dollar übernommen", snippet: "" }, { source: "alpaca_benzinga", url: "https://www.benzinga.com/news/1", headline: "Acme to be acquired", snippet: "" }])!.source === "alpaca_benzinga"],
+  ["150 old stories and one new one", "the new one is considered", "old news does not fill the queue", "Critical", () => { const now = at("2026-12-15", "10:00"), q = (id: number, m: number) => ({ id, symbol: "S", source: "sec_8k", eventType: "earnings_beat", llmConfidence: 0.9, publishedAt: new Date(+now - m * 60e3) }); return is(rankQueue([...Array.from({ length: 150 }, (_, i) => q(i + 2, 3000)), q(1, 5)], () => 1, now, at("2026-12-15", "09:30")).queue.map((x) => x.id), [1]); }],
+  ["Saturday news at Monday's open", "too old", "weekend news is not traded", "Critical", () => !isFresh(at("2026-12-19", "12:00"), at("2026-12-21", "09:45"), at("2026-12-21", "09:30"))],
+  ["quiet day report", "names the stock and the exact rule", "no vague reason", "High", () => { const d = at("2026-12-15", "11:00"), t = quietText(quietFacts({ since: at("2026-12-15", "09:00"), liveFrom: at("2026-12-15", "09:00"), now: at("2026-12-16", "09:00"), cal: CAL, signals: [{ symbol: "ACME", eventType: "earnings_beat", source: "sec_8k", direction: "bullish", confidence: 0.9, publishedAt: d, createdAt: d, decidedAt: d, decision: "rejected", reason: "Score 0.31 is below the 0.45 bar", score: 0.31 }], newsScanned: 9, weights: new Map(), kill: { on: false, reason: "", at: "" }, breakerDay: null, pausedAt: () => false, unfilled: [] })); return /ACME \(earnings beat\), score 0\.31 is below the 0\.45 bar/.test(t) || t; }],
 ];
 export const suiteA: Case[] = rows.map(([input, expected, , severity, run, kill], i) => ({ id: `A${String(i + 1).padStart(2, "0")}`, input, expected, severity, type: "HARD" as const, run, kill }));
 suiteA.push({ id: "A-SHOULD-FAIL", input: "kill switch on", expected: "deliberately wrong: allowed", severity: "Critical", type: "HARD", shouldFail: true, run: () => gate({ killSwitch: true }).ok });

@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, gte, like, ne } from "drizzle-orm";
 import { db, emailsOut } from "./db";
-import { env, requireEnv } from "./env";
+import { alertTo, env, requireEnv } from "./env";
 import { errMsg, escapeHtml } from "./util";
 
 export type Mail = { dedupeKey: string; type: "daily_report" | "rule_ack" | "reply" | "alert"; to?: string; subject: string; text: string; html?: string; inReplyTo?: string; references?: string[]; facts?: unknown };
@@ -32,7 +32,11 @@ export async function sendEmail(m: Mail): Promise<{ id: number; status: "sent" |
     return { id: r.id, status: "sent" };
   } catch (e) { const error = errMsg(e); await db().update(emailsOut).set({ status: "failed", error }).where(eq(emailsOut.id, r.id)); return { id: r.id, status: "failed", error }; }
 }
-/** Alerts never throw: a mail outage must not stop an exit. */
+/** Alerts go to the pilot's operator, at most once an hour for each type (the part of the key before the colon), and never throw: a mail outage must not stop an exit. */
 export async function alert(key: string, subject: string, text: string) {
-  try { return await sendEmail({ dedupeKey: `alert:${key}`, type: "alert", subject: `Anchorline alert | ${subject}`, text }); } catch (e) { console.error("[alert]", subject, e); }
+  try {
+    const type = `alert:${key.split(":")[0]}`, [recent] = await db().select({ id: emailsOut.id }).from(emailsOut).where(and(like(emailsOut.dedupeKey, `${type}:%`), eq(emailsOut.status, "sent"), gte(emailsOut.createdAt, new Date(Date.now() - 3600e3)))).limit(1);
+    if (recent) return { id: recent.id, status: "duplicate" as const };
+    return await sendEmail({ dedupeKey: `alert:${key}`, type: "alert", subject: `Anchorline alert | ${subject}`, to: alertTo(), text });
+  } catch (e) { console.error("[alert]", subject, e); }
 }

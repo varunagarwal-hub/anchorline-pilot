@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, sql } from "drizzle-orm";
 import { ACTIVE, broker, flatten, HttpError, type Order, type OrderRequest } from "./broker";
 import { assetCache, db, orders, signals, sourceStats, sourceStatsHistory, trades, type ExitReason } from "./db";
 import { closeStats, exitTimes } from "./exits";
+import { belongsTo, clientOrderId, DECIDED_RE, entryOrderId, kindOf, type OrderKind } from "./order-ids";
 import { weightOf } from "./score";
 import { SOURCE_PRIORS } from "./seed-data";
 import { fmtTime, type TradingDay } from "./time";
@@ -26,7 +27,7 @@ export async function mirror(list: Order[], tradeId: string) {
 }
 /** Entries, exits and trims in the last hour. Protective legs do not count: they only ever reduce risk. */
 export async function ordersLastHour(now: Date) {
-  const [r] = await db().select({ n: sql<number>`count(*)::int` }).from(orders).where(and(gte(orders.submittedAt, new Date(+now - 3600e3)), or(like(orders.clientOrderId, "%-entry"), like(orders.clientOrderId, "%-exit-%"), like(orders.clientOrderId, "%-trim-%"))));
+  const [r] = await db().select({ n: sql<number>`count(*)::int` }).from(orders).where(and(gte(orders.submittedAt, new Date(+now - 3600e3)), sql`${orders.clientOrderId} ~ ${DECIDED_RE}`));
   return r.n;
 }
 /** A lost response is never answered with a blind resend: look the order up by its client_order_id first. */
@@ -42,8 +43,9 @@ async function submitOnce(req: OrderRequest): Promise<Order> {
   }
 }
 
-export async function enterTrade(a: { signal: Signal; gate: Extract<GateResult, { ok: true }>; rules: CurrentRules; cal: TradingDay[]; pilotEnd: string; now: Date; ask: number; equity: number; independentSources: string[] }): Promise<{ ok: boolean; tradeId?: string; reason?: string }> {
-  const { signal: s, gate: g, rules } = a, p = rules.params, id = randomUUID();
+export type Review = { pass: boolean; event_type_correct: boolean; evidence_supports_rise: boolean; firm_and_new: boolean; reasoning: string; model: string; at: string };
+export async function enterTrade(a: { signal: Signal; gate: Extract<GateResult, { ok: true }>; rules: CurrentRules; cal: TradingDay[]; pilotEnd: string; now: Date; ask: number; equity: number; independentSources: string[]; review?: Review }): Promise<{ ok: boolean; tradeId?: string; reason?: string }> {
+  const { signal: s, gate: g, rules } = a, p = rules.params, id = randomUUID(), orderId = clientOrderId({ id, symbol: s.symbol, eventType: s.eventType }, "entry");
   const { plannedExitAt, plannedExitBy } = exitTimes(a.cal, a.now, p, a.pilotEnd);
   const stop = round2(a.ask * (1 - p.stop_loss_pct / 100)), take = round2(Math.max(a.ask * (1 + p.take_profit_pct / 100), g.limitPrice + 0.02));
   const [asset] = await db().select().from(assetCache).where(eq(assetCache.symbol, s.symbol));
@@ -53,12 +55,12 @@ export async function enterTrade(a: { signal: Signal; gate: Extract<GateResult, 
   const [row] = await db().insert(trades).values({
     id, symbol: s.symbol, companyName: asset?.name, sector: asset?.sector, signalId: s.id, clusterId: s.clusterId, source: s.source, eventType: s.eventType, newsUrl: s.evidenceUrl, evidenceQuote: s.evidenceQuote,
     qty: g.qty, remainingQty: g.qty, notional: g.notional, targetWeightPct: g.weightPct, stopPrice: stop, takeProfitPrice: take, plannedExitAt, plannedExitBy, rationaleText: rationale,
-    rationaleJson: { why_it_moves_price: s.whyItMovesPrice, checks: g.checks, score_breakdown: s.scoreBreakdown, sources: a.independentSources, equity_at_entry: a.equity }, rulesVersionId: rules.id, createdAt: a.now,
+    rationaleJson: { why_it_moves_price: s.whyItMovesPrice, checks: g.checks, score_breakdown: s.scoreBreakdown, sources: a.independentSources, equity_at_entry: a.equity, entry_client_order_id: orderId, ...(a.review ? { pre_trade_review: a.review } : {}) }, rulesVersionId: rules.id, createdAt: a.now,
   }).onConflictDoNothing().returning({ id: trades.id });
   if (!row) return { ok: false, reason: "Already traded on this event or already holding the stock" };
   await db().update(signals).set({ decision: "traded", rejectReason: null, decidedAt: new Date() }).where(eq(signals.id, s.id));
   try {
-    const o = await submitOnce({ symbol: s.symbol, qty: g.qty, side: "buy", type: "limit", limitPrice: g.limitPrice, timeInForce: "day", orderClass: "bracket", takeProfit: take, stopLoss: stop, clientOrderId: `${id}-entry` });
+    const o = await submitOnce({ symbol: s.symbol, qty: g.qty, side: "buy", type: "limit", limitPrice: g.limitPrice, timeInForce: "day", orderClass: "bracket", takeProfit: take, stopLoss: stop, clientOrderId: orderId });
     await mirror([o], id);
     await db().update(trades).set({ entryOrderId: o.id }).where(eq(trades.id, id));
     return { ok: true, tradeId: id };
@@ -73,7 +75,7 @@ const ENTRY_TIMEOUT = 15 * 60e3;
 /** The broker is the source of truth. Returns the refreshed trade. */
 export async function reconcile(t: Trade, now: Date): Promise<Trade> {
   const save = async (v: Partial<typeof trades.$inferInsert>) => (await db().update(trades).set(v).where(eq(trades.id, t.id)).returning())[0];
-  const entry = await broker().orderByClientId(`${t.id}-entry`);
+  const entry = await broker().orderByClientId(entryOrderId(t));
   if (!entry) return t.status === "pending_entry" && +now - +t.createdAt > 3 * 60e3 ? save({ status: "entry_failed" }) : t;
   await mirror([entry], t.id);
 
@@ -96,7 +98,7 @@ export async function reconcile(t: Trade, now: Date): Promise<Trade> {
   if (sold < t.qty) return t.qty - sold !== t.remainingQty ? save({ remainingQty: t.qty - sold }) : t;
 
   const last = filled.at(-1)!, exitPrice = filled.reduce((s, o) => s + o.filledQty * o.filledAvgPrice!, 0) / sold, exitTime = new Date(when(last));
-  const byUs = /-(exit|trim)-\d+$/.test(last.clientOrderId);
+  const byUs = ["exit", "trim"].includes(kindOf(last.clientOrderId) ?? "");
   const reason: ExitReason = byUs ? (t.exitRequested ?? "time_limit") : last.type.startsWith("stop") ? "stop_loss" : last.type === "limit" ? "take_profit" : (t.exitRequested ?? "manual_kill");
   const [a, b] = await Promise.all([broker().priceAt("SPY", t.entryTime!), broker().priceAt("SPY", exitTime)]).catch(() => [null, null]);
   const st = closeStats({ entryPrice: t.entryPrice!, exitPrice, qty: t.qty, spyReturnPct: a && b ? (b / a - 1) * 100 : null });
@@ -106,7 +108,7 @@ export async function reconcile(t: Trade, now: Date): Promise<Trade> {
 }
 
 const ordersOf = async (t: Trade) => flatten(await broker().orders({ status: "all", symbol: t.symbol, after: new Date(+t.createdAt - 60e3) }));
-const count = (all: Order[], t: Trade, kind: string) => all.filter((o) => o.clientOrderId.startsWith(`${t.id}-${kind}-`)).length;
+const count = (all: Order[], t: Trade, kind: OrderKind) => all.filter((o) => belongsTo(o.clientOrderId, t) && kindOf(o.clientOrderId) === kind).length;
 
 /** Bracket legs reserve the shares, so they are cancelled, and confirmed cancelled, before we sell. */
 async function clearSells(t: Trade): Promise<{ state: "clear" | "in_flight" | "waiting"; all: Order[] }> {
@@ -114,7 +116,7 @@ async function clearSells(t: Trade): Promise<{ state: "clear" | "in_flight" | "w
   for (let i = 0; i < 10; i++) {
     all = await ordersOf(t);
     const act = all.filter((o) => o.side === "sell" && ACTIVE.has(o.status));
-    if (act.some((o) => /-(exit|trim)-\d+$/.test(o.clientOrderId))) return { state: "in_flight", all };
+    if (act.some((o) => ["exit", "trim"].includes(kindOf(o.clientOrderId) ?? ""))) return { state: "in_flight", all };
     if (!act.length) return { state: "clear", all };
     if (i % 5 === 0) for (const o of act) await broker().cancel(o.id);
     await sleep(400);
@@ -131,7 +133,7 @@ export async function sell(t: Trade, qty: number | "all", reason: ExitReason): P
   // Never sell more than we hold: that would open a short.
   const n = Math.min(held, qty === "all" ? t.remainingQty : qty);
   if (n < 1) return "nothing left to sell";
-  const o = await submitOnce({ symbol: t.symbol, qty: n, side: "sell", type: "market", timeInForce: "day", clientOrderId: `${t.id}-${kind}-${count(c.all, t, kind) + 1}` });
+  const o = await submitOnce({ symbol: t.symbol, qty: n, side: "sell", type: "market", timeInForce: "day", clientOrderId: clientOrderId(t, kind, count(c.all, t, kind) + 1) });
   await mirror([o], t.id);
   if (kind === "trim") {
     const trims = [...(t.rationaleJson.trims ?? []), { qty: n, reason, at: new Date().toISOString() }];
@@ -145,7 +147,7 @@ export async function protect(t: Trade): Promise<boolean> {
   if (all.some((o) => o.side === "sell" && ACTIVE.has(o.status))) return false;
   const held = (await broker().positions()).find((p) => p.symbol === t.symbol)?.qty ?? 0, qty = Math.min(held, t.remainingQty);
   if (qty < 1) return false;
-  await mirror([await submitOnce({ symbol: t.symbol, qty, side: "sell", type: "limit", timeInForce: "gtc", orderClass: "oco", takeProfit: t.takeProfitPrice, stopLoss: t.stopPrice, clientOrderId: `${t.id}-oco-${count(all, t, "oco") + 1}` })], t.id);
+  await mirror([await submitOnce({ symbol: t.symbol, qty, side: "sell", type: "limit", timeInForce: "gtc", orderClass: "oco", takeProfit: t.takeProfitPrice, stopLoss: t.stopPrice, clientOrderId: clientOrderId(t, "protect", count(all, t, "protect") + 1) })], t.id);
   return true;
 }
 

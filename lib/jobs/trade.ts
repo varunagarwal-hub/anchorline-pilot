@@ -1,29 +1,42 @@
-import { and, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { broker, type Account, type Position } from "../broker";
-import { assetCache, db, equitySnapshots, newsClusters, newsItems, signals, trades } from "../db";
+import { assetCache, db, equitySnapshots, newsClusters, newsItems, signals, sourceStats, trades } from "../db";
 import { alert } from "../email";
-import { bearishAfter, enterTrade, learnFrom, liveTrades, ordersLastHour, protect, reconcile, sell, statWeight, unlearned, type Trade } from "../engine";
-import { env } from "../env";
+import { bearishAfter, enterTrade, learnFrom, liveTrades, ordersLastHour, protect, reconcile, sell, statWeight, unlearned, type Review, type Trade } from "../engine";
 import { decideExit } from "../exits";
 import { callLLM } from "../llm";
 import { market } from "../market";
-import { JUDGE_RESPONSE, JUDGE_SYSTEM, JUDGE_VERSION, JudgeSchema, neutralise } from "../prompts";
+import { JUDGE_RESPONSE, JUDGE_SYSTEM, JUDGE_VERSION, JudgeSchema, neutralise, REVIEW_RESPONSE, REVIEW_SYSTEM, REVIEW_VERSION, reviewInput, ReviewSchema, sourceText } from "../prompts";
 import { dailyLossBreached, riskGate } from "../risk";
 import { currentRules, type EventType } from "../rules";
-import { isFresh, pacing, scoreSignal } from "../score";
+import { pacing, rankQueue, scoreSignal } from "../score";
 import { TOTAL_UNITS } from "../seed-data";
 import { getState, killSwitch, setKillSwitch, setState } from "../state";
-import { etDate, etToUtc, pilotDays } from "../time";
+import { isEnglish } from "../source-quality";
+import { etDate, etToUtc, pilotDays, type TradingDay } from "../time";
 import { errMsg, sleep } from "../util";
+import { closeOf, finalFor, type Window } from "../window";
 import { movePct } from "./classify";
 
-export async function pacingNow(minScore: number, day: string, days: string[]) {
-  const [r] = await db().select({ started: sql<number>`count(*) filter (where status in ('open','closing','closed','pending_entry'))::int`, completed: sql<number>`count(*) filter (where status='closed')::int` }).from(trades);
-  return pacing({ started: r.started, completed: r.completed, dayIndex: days.filter((d) => d <= day).length, totalDays: days.length, minScore });
+/** Only the graded window has a trade target. `hold` is set for the first run of a session: the bar starts every day at its normal height. */
+export async function pacingNow(minScore: number, now: Date, cal: TradingDay[], win: Window, hold = false) {
+  const days = pilotDays(cal, win.start, win.gradedEnd), from = etToUtc(win.start, "00:00"), to = closeOf(cal, win.gradedEnd);
+  const [r] = await db().select({ started: sql<number>`count(*) filter (where status in ('open','closing','closed','pending_entry'))::int`, completed: sql<number>`count(*) filter (where status='closed')::int` }).from(trades).where(and(gte(trades.createdAt, from), lte(trades.createdAt, to)));
+  return pacing({ started: r.started, completed: r.completed, dayIndex: days.filter((d) => etToUtc(d.date, d.close) <= now).length, totalDays: days.length, minScore, hold: hold || now >= to });
 }
 
+/** At most this many second opinions, and this long, per run. The rest wait for the next one: exits share this lock and must not be held up. */
+const MAX_REVIEWS = 8, REVIEW_MS = 60e3;
+export const REVIEW_BELOW = 0.5;
+/** A different model family from the one that read the news, with no fallback: a model never checks its own work. */
+export async function preTradeReview(t: Parameters<typeof reviewInput>[0] & { provider: string }): Promise<Review> {
+  const r = await callLLM({ purpose: "judge", promptVersion: REVIEW_VERSION, system: REVIEW_SYSTEM, schema: ReviewSchema, responseSchema: REVIEW_RESPONSE, preferred: t.provider === "groq" ? "gemini" : "groq", fallback: false, input: reviewInput(t) });
+  return { ...r.data, pass: r.data.event_type_correct && r.data.evidence_supports_rise && r.data.firm_and_new, model: `${r.provider}/${r.model}`, at: new Date().toISOString() };
+}
+export const reviewReason = (v: Review) => `Failed pre-trade review: ${[!v.event_type_correct && "wrong event type", !v.evidence_supports_rise && "the evidence does not support a rise", !v.firm_and_new && "not a firm, new event"].filter(Boolean).join(", ")}. ${v.reasoning}`.slice(0, 500);
+
 export async function decide() {
-  const m = await market(), e = env();
+  const m = await market(), w = m.win;
   if (!m.clock.isOpen || !m.today) return { skipped: "market closed" };
   const [rules, kill, acct, positions, live] = await Promise.all([currentRules(m.now), killSwitch(), broker().account(), broker().positions(), liveTrades()]);
   const p = rules.params, open = etToUtc(m.today.date, m.today.open), day = m.today.date;
@@ -34,25 +47,27 @@ export async function decide() {
     await setState("circuit_breaker", { day, equity: acct.equity, priorClose: acct.lastEquity });
     await alert(`breaker:${day}`, "Daily loss limit reached", `The account is down ${((1 - acct.equity / acct.lastEquity) * 100).toFixed(2)}% against yesterday's close. No new positions will be opened today. Existing positions are still managed and sold on schedule.`);
   }
-  const pace = await pacingNow(p.min_score, day, pilotDays(m.cal, e.PILOT_START_DATE, e.PILOT_END_DATE).map((d) => d.date));
-  await setState("pacing", pace);
+  const firstRun = (await getState<{ day?: string }>("pacing"))?.day !== day;
+  const pace = await pacingNow(p.min_score, m.now, m.cal, w, firstRun);
+  await setState("pacing", { ...pace, day });
 
-  const pending = await db().select().from(signals).where(eq(signals.decision, "pending")).limit(100);
   const reject = async (id: number, reason: string) => { rejected++; await db().update(signals).set({ decision: "rejected", rejectReason: reason, decidedAt: new Date() }).where(eq(signals.id, id)); };
   let rejected = 0, waiting = 0, entered = 0;
-  const scored: { s: typeof signals.$inferSelect; sources: string[] }[] = [];
+  const scored: { s: typeof signals.$inferSelect; sources: string[]; story: typeof newsItems.$inferSelect | undefined }[] = [];
+  const all = await db().select().from(signals).where(eq(signals.decision, "pending")), weights = new Map((await db().select({ k: sourceStats.key, w: sourceStats.weight }).from(sourceStats)).map((x) => [x.k, x.w]));
+  const { old, queue: pending, later } = rankQueue(all, (k) => weights.get(k) ?? 1, m.now, open);
+  if (old.length) { rejected += old.length; await db().update(signals).set({ decision: "rejected", rejectReason: "News is too old to act on", decidedAt: new Date() }).where(inArray(signals.id, old.map((s) => s.id))); }
   for (const s of pending) {
-    if (!isFresh(s.publishedAt, m.now, open)) { await reject(s.id, "News is too old to act on"); continue; }
     const [c] = await db().select().from(newsClusters).where(eq(newsClusters.id, s.clusterId));
-    const sources = [...new Set((await db().select({ s: newsItems.source }).from(newsItems).where(inArray(newsItems.id, c.itemIds))).map((x) => x.s))];
+    const stories = await db().select().from(newsItems).where(inArray(newsItems.id, c.itemIds)), sources = [...new Set(stories.map((x) => x.source))], story = stories.find((x) => x.url === s.evidenceUrl);
     const move = await movePct(s.symbol, s.publishedAt).catch(() => null);
     if (move == null) { waiting++; continue; } // without a price the "already priced in" check cannot run
-    const r = scoreSignal({ confidence: s.llmConfidence, eventType: s.eventType as EventType, sourceWeight: await statWeight(`source:${s.source}`), eventWeight: await statWeight(`event:${s.eventType}`), minutesSincePublish: (+m.now - +s.publishedAt) / 60e3, independentSources: sources.length, movePct: move });
+    const r = scoreSignal({ confidence: s.llmConfidence, eventType: s.eventType as EventType, sourceWeight: await statWeight(`source:${s.source}`), eventWeight: await statWeight(`event:${s.eventType}`), minutesSincePublish: (+m.now - +s.publishedAt) / 60e3, independentSources: sources.length, movePct: move, english: isEnglish(`${story?.headline ?? s.evidenceQuote} ${story?.snippet ?? ""}`) });
     const scoreBreakdown = { ...r.breakdown, threshold: pace.threshold };
     await db().update(signals).set({ score: r.score, scoreBreakdown, pricedInMovePct: move }).where(eq(signals.id, s.id));
     if (r.pricedIn) { await reject(s.id, `Priced in: already up ${move.toFixed(1)}% since the news`); continue; }
     if (r.score < pace.threshold) { await reject(s.id, `Score ${r.score.toFixed(2)} is below the ${pace.threshold.toFixed(2)} bar`); continue; }
-    scored.push({ s: { ...s, score: r.score, scoreBreakdown }, sources });
+    scored.push({ s: { ...s, score: r.score, scoreBreakdown }, sources, story });
   }
   scored.sort((a, b) => b.s.score! - a.s.score!);
 
@@ -63,11 +78,12 @@ export async function decide() {
   const clusterIds = (await db().select({ c: trades.clusterId }).from(trades)).map((x) => x.c);
   let [{ today }] = await db().select({ today: sql<number>`count(*)::int` }).from(trades).where(and(gte(trades.createdAt, etToUtc(day, "00:00")), ne(trades.status, "entry_failed")));
   let placedHour = await ordersLastHour(m.now), killed = kill.on;
-  const blocks: Record<string, number> = {};
-  for (const { s, sources } of scored) {
+  const blocks: Record<string, number> = {}, t0 = Date.now();
+  let reviewed = 0;
+  for (const { s, sources, story } of scored) {
     const [quote, [asset]] = await Promise.all([broker().quote(s.symbol), db().select().from(assetCache).where(eq(assetCache.symbol, s.symbol))]);
     const g = riskGate({
-      now: m.now, rules: p, killSwitch: killed, circuitBreaker: breaker, marketOpen: true, today: m.today, pilotStart: e.PILOT_START_DATE, pilotEnd: e.PILOT_END_DATE,
+      now: m.now, rules: p, killSwitch: killed, circuitBreaker: breaker, marketOpen: true, today: m.today, pilotStart: w.start, pilotEnd: finalFor(w, day),
       symbol: s.symbol, sector: asset?.sector ?? null, eventType: s.eventType as EventType, sources, avgDollarVolume: asset?.avgDollarVolume ?? null, newsUrl: s.evidenceUrl, evidenceQuote: s.evidenceQuote,
       heldOrPendingSymbols: [...held], tradedClusterIds: clusterIds, clusterId: s.clusterId, openPositions: held.size, newTradesToday: today, equity: acct.equity, cash: acct.cash, openBuyNotional: openBuys, ask: quote?.ask ?? 0,
     });
@@ -82,17 +98,27 @@ export async function decide() {
       await alert(`brake:${new Date().toISOString().slice(0, 13)}`, "Order-rate brake tripped", `More than ${p.max_orders_per_hour} orders were attempted within an hour, so the kill switch is now ON. No new positions will be opened until someone turns it off. Exits still run.`);
       continue;
     }
-    const r = await enterTrade({ signal: s, gate: g, rules, cal: m.cal, pilotEnd: e.PILOT_END_DATE, now: m.now, ask: quote!.ask, equity: acct.equity, independentSources: sources });
+    let review: Review | undefined;
+    if (s.score! < REVIEW_BELOW) {
+      const hold = async (why: string) => { waiting++; blocks[why] = (blocks[why] ?? 0) + 1; await db().update(signals).set({ rejectReason: `Waiting: ${why}` }).where(eq(signals.id, s.id)); };
+      if (reviewed >= MAX_REVIEWS || Date.now() - t0 > REVIEW_MS) { await hold("Pre-trade review is queued for the next run"); continue; }
+      reviewed++;
+      try { review = await preTradeReview({ symbol: s.symbol, company: asset?.name, eventType: s.eventType, quote: s.evidenceQuote, headline: story?.headline ?? "", snippet: story?.snippet ?? "", provider: s.provider }); }
+      catch { await hold("Pre-trade review is unavailable, so the trade is held"); continue; }
+      await db().update(signals).set({ scoreBreakdown: { ...s.scoreBreakdown, pre_trade_review: review } }).where(eq(signals.id, s.id));
+      if (!review.pass) { await reject(s.id, reviewReason(review)); continue; }
+    }
+    const r = await enterTrade({ signal: s, gate: g, rules, review, cal: m.cal, pilotEnd: finalFor(w, day), now: m.now, ask: quote!.ask, equity: acct.equity, independentSources: sources });
     if (!r.tradeId) { await reject(s.id, r.reason!); continue; }
     if (r.ok) entered++;
     today++; placedHour++; openBuys += g.notional; held.add(s.symbol); clusterIds.push(s.clusterId);
   }
-  return { considered: pending.length, entered, rejected, waiting, threshold: pace.threshold, blocks };
+  return { considered: all.length, scored: pending.length, left_for_next_run: later.length, reviewed, entered, rejected, waiting, threshold: pace.threshold, blocks };
 }
 
 export const NEXT_CHECK_MS = 6 * 60e3;
 export async function manage() {
-  const m = await market(), e = env(), errors: Record<string, string> = {}, actions: string[] = [];
+  const m = await market(), errors: Record<string, string> = {}, actions: string[] = [];
   const sync = async () => {
     const out: Trade[] = [];
     for (const t of await liveTrades()) { try { out.push(await reconcile(t, m.now)); } catch (x) { errors[t.symbol] = errMsg(x); out.push(t); } }
@@ -107,8 +133,8 @@ export async function manage() {
         const pos = positions.find((x) => x.symbol === t.symbol);
         if (!pos) { errors[t.symbol] = "open in our records but not at the broker"; continue; }
         const act = decideExit({
-          now: m.now, nextCheckMs: NEXT_CHECK_MS, rules: rules.params, cal: m.cal, pilotEnd: e.PILOT_END_DATE, equity: acct.equity, symbol: t.symbol, sector: t.sector,
-          entryTime: t.entryTime!, plannedExitAt: t.plannedExitAt, plannedExitBy: t.plannedExitBy, qty: pos.qty, price: pos.currentPrice, stopPrice: t.stopPrice, takeProfitPrice: t.takeProfitPrice,
+          now: m.now, nextCheckMs: NEXT_CHECK_MS, rules: rules.params, cal: m.cal, pilotEnd: finalFor(m.win, etDate(t.entryTime!)), equity: acct.equity, symbol: t.symbol, sector: t.sector,
+          entryTime: t.entryTime!, orderedAt: t.createdAt, plannedExitAt: t.plannedExitAt, plannedExitBy: t.plannedExitBy, qty: pos.qty, price: pos.currentPrice, stopPrice: t.stopPrice, takeProfitPrice: t.takeProfitPrice,
           bearishSignalAfterEntry: await bearishAfter(t), exitRequested: t.status === "closing" ? t.exitRequested : null,
         });
         if (act.kind === "close") actions.push(`${t.symbol} ${act.reason}: ${await sell(t, "all", act.reason)}`);
@@ -156,13 +182,13 @@ export async function snapshot() {
 export async function learn() {
   let learned = 0, judged = 0;
   for (const t of await unlearned()) if (await learnFrom(t)) learned++;
-  const todo = await db().select({ t: trades, provider: signals.provider }).from(trades).innerJoin(signals, eq(signals.id, trades.signalId)).where(and(isNull(trades.judgeVerdict), inArray(trades.status, ["open", "closing", "closed"]))).limit(6);
+  const todo = await db().select({ t: trades, provider: signals.provider, headline: newsItems.headline, snippet: newsItems.snippet }).from(trades).innerJoin(signals, eq(signals.id, trades.signalId)).leftJoin(newsItems, eq(newsItems.url, signals.evidenceUrl)).where(and(isNull(trades.judgeVerdict), inArray(trades.status, ["open", "closing", "closed"]))).limit(6);
   const judgeQueued: string[] = [];
-  for (const { t, provider } of todo) {
+  for (const { t, provider, headline, snippet } of todo) {
     try {
       // The judge must come from a different model family than the agent, so there is deliberately no fallback.
       const r = await callLLM({ purpose: "judge", promptVersion: JUDGE_VERSION, system: JUDGE_SYSTEM, schema: JudgeSchema, responseSchema: JUDGE_RESPONSE, preferred: provider === "groq" ? "gemini" : "groq", fallback: false,
-        input: `<trade>\nstock: ${t.symbol} (${neutralise(t.companyName ?? "")})\nevent_type: ${t.eventType}\nquote: ${neutralise(t.evidenceQuote)}\nreason: ${neutralise(String(t.rationaleJson.why_it_moves_price ?? ""))}\n</trade>` });
+        input: `<trade>\nstock: ${t.symbol} (${neutralise(t.companyName ?? "")})\nevent_type: ${t.eventType}\nquote: ${neutralise(t.evidenceQuote)}\nreason: ${neutralise(String(t.rationaleJson.why_it_moves_price ?? ""))}\n</trade>\n${sourceText({ headline: headline ?? "", snippet: snippet ?? "" })}` });
       const pass = r.data.specific_event && r.data.quote_supports_direction && r.data.reason_matches_event;
       await db().update(trades).set({ judgeVerdict: { ...r.data, pass, model: `${r.provider}/${r.model}`, judgedAt: new Date().toISOString() } }).where(eq(trades.id, t.id));
       judged++;

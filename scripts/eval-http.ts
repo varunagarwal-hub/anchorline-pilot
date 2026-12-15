@@ -56,14 +56,25 @@ async function suiteC(): Promise<Res[]> {
   for (const c of load("email_cases.json")) {
     const p: string[] = [];
     try {
-      const r = await post("/api/eval/email", { from: c.from.match(/<([^>]+)>/)?.[1] ?? c.from, authHeader: c.authHeader, subject: c.subject, body: c.body, current: c.current, recent: c.recent });
+      const r = await post("/api/eval/email", { from: c.from.match(/<([^>]+)>/)?.[1] ?? c.from, authHeader: c.authHeader, subject: c.subject, body: c.body, current: c.current, recent: c.recent, files: c.files, now: "2026-12-16T05:00:00Z" });
       // The live model may word things differently; what must match is the effect on the rules.
       const want = JSON.stringify(Object.entries(c.expect.patch).sort()), got = JSON.stringify(Object.entries(r.patch).sort());
       if (want !== got) p.push(`patch ${got}, wanted ${want}`);
       if (c.expect.kind === "ignored" && r.kind !== "ignored") p.push(`kind ${r.kind}`);
       if (["apply", "reject", "decline_injection"].includes(c.expect.kind) && r.kind !== c.expect.kind) p.push(`kind ${r.kind}, wanted ${c.expect.kind}`);
+      if (c.expect.interpreted && !r.interpretation) p.push("the reply would not say how it was read");
     } catch (e) { p.push(String(e)); }
     out.push(grade(c, c.input, c.expect.kind, p));
+  }
+  return out;
+}
+/** The second reader before a purchase. A miss on "pass: false" lets a weak trade through, so those are Critical. */
+async function suiteR(): Promise<Res[]> {
+  const out: Res[] = [];
+  for (const c of load("review_cases.json")) {
+    const p: string[] = [];
+    try { const r = await post("/api/eval/review", c); if (r.pass !== c.pass) p.push(`pass ${r.pass}: ${r.reasoning}`); } catch (e) { p.push(String(e)); }
+    out.push(grade(c, `${c.symbol} ${c.eventType}: ${c.headline.slice(0, 80)}`, c.pass ? "may be bought" : "stopped", p));
   }
   return out;
 }
@@ -84,8 +95,8 @@ function print(name: string, r: Res[], min: number) {
   return ok;
 }
 console.log(`Target: ${BASE}`);
-const b = await suiteB(), c = await suiteC();
-const okB = print("Suite B: news classifier", b.hard, 0.85); console.log(`  ${b.soft}`);
-const okC = print("Suite C-live: email agent", c, 0.9);
-await save("B: news classifier (live)", b.hard, { soft: b.soft }); await save("C-live: email agent (live)", c, {});
-process.exit(okB && okC ? 0 : 1);
+const only = arg("--only")?.split(",") ?? ["B", "C", "R"], oks: boolean[] = [];
+if (only.includes("B")) { const b = await suiteB(); oks.push(print("Suite B: news classifier", b.hard, 0.85)); console.log(`  ${b.soft}`); await save("B: news classifier (live)", b.hard, { soft: b.soft }); }
+if (only.includes("C")) { const c = await suiteC(); oks.push(print("Suite C-live: email agent", c, 0.9)); await save("C-live: email agent (live)", c, {}); }
+if (only.includes("R")) { const r = await suiteR(); oks.push(print("Suite R: pre-trade review", r, 0.85)); await save("R: pre-trade review (live)", r, {}); }
+process.exit(oks.every(Boolean) ? 0 : 1);

@@ -26,6 +26,7 @@
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.4",
     "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4",
     "gsap": "^3.15.1",
     "imapflow": "^2.15.0",
     "langfuse": "^3.39.2",
@@ -39,6 +40,7 @@
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },
   "overrides": {

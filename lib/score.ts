@@ -20,25 +20,38 @@ export function freshness(minutes: number) {
   if (minutes <= 60) return 1;
   return Math.max(0.5, 1 - 0.5 * ((minutes - 60) / (18 * 60 - 60)));
 }
-export type ScoreInput = { confidence: number; eventType: EventType; sourceWeight: number; eventWeight: number; minutesSincePublish: number; independentSources: number; movePct: number };
+export type ScoreInput = { confidence: number; eventType: EventType; sourceWeight: number; eventWeight: number; minutesSincePublish: number; independentSources: number; movePct: number; english?: boolean };
 export type ScoreResult = { score: number; pricedIn: boolean; breakdown: Record<string, number> };
 
 export function scoreSignal(i: ScoreInput): ScoreResult {
   const prior = EVENT_PRIOR[i.eventType], fresh = freshness(i.minutesSincePublish);
   const corroboration = i.independentSources >= 2 ? 1.15 : 1;
   const chase = i.movePct >= 8 ? 0.5 : 1;
-  const score = clamp(i.confidence * prior * i.sourceWeight * i.eventWeight * fresh * corroboration * chase, 0, 1);
+  const language = i.english === false ? 0.9 : 1; // harder to check, so slightly less sure
+  const score = clamp(i.confidence * prior * i.sourceWeight * i.eventWeight * fresh * corroboration * chase * language, 0, 1);
   return { score: Math.round(score * 1e4) / 1e4, pricedIn: i.movePct >= 15,
-    breakdown: { confidence: i.confidence, event_prior: prior, source_weight: i.sourceWeight, event_weight: i.eventWeight, freshness: fresh, corroboration, chase_penalty: chase, move_since_news_pct: i.movePct } };
+    breakdown: { confidence: i.confidence, event_prior: prior, source_weight: i.sourceWeight, event_weight: i.eventWeight, freshness: fresh, corroboration, chase_penalty: chase, language_penalty: language, move_since_news_pct: i.movePct } };
 }
 
-/** Linear plan to 20 completed trades. Being behind lowers the bar by at most 0.10 and never below 0.35. */
-export function pacing(a: { started: number; completed: number; dayIndex: number; totalDays: number; minScore: number; goal?: number }) {
+/**
+ * Linear plan to 20 completed trades. `dayIndex` counts sessions that have FINISHED, so the bar can only fall after a full session ended short of the plan,
+ * never because today has just begun. `hold` keeps the normal bar regardless. Relief is at most 0.10 and the bar never goes below 0.35.
+ */
+export function pacing(a: { started: number; completed: number; dayIndex: number; totalDays: number; minScore: number; goal?: number; hold?: boolean }) {
   const goal = a.goal ?? 20;
   const planned = a.totalDays ? Math.round((goal * clamp(a.dayIndex, 0, a.totalDays)) / a.totalDays) : 0;
   const behind = Math.max(0, planned - a.started);
-  const relief = Math.min(0.1, behind * 0.02);
+  const relief = a.hold ? 0 : Math.min(0.1, behind * 0.02);
   return { goal, planned, started: a.started, completed: a.completed, behind, threshold: Math.round(Math.max(HARD_SCORE_FLOOR, a.minScore - relief) * 1e4) / 1e4 };
+}
+
+export type Queued = { id: number; publishedAt: Date; llmConfidence: number; eventType: string; source: string; symbol: string };
+/** Best expected score first, newest first on a tie. Old news is set aside before anything is counted, so it cannot crowd out a good story. */
+export function rankQueue<T extends Queued>(all: T[], weight: (key: string) => number, now: Date, sessionOpen: Date, limit = 100) {
+  const fresh = all.filter((s) => isFresh(s.publishedAt, now, sessionOpen)), old = all.filter((s) => !fresh.includes(s));
+  const x = (s: T) => s.llmConfidence * (EVENT_PRIOR[s.eventType as EventType] ?? 0) * weight(`source:${s.source}`) * weight(`event:${s.eventType}`) * freshness((+now - +s.publishedAt) / 60e3);
+  const ranked = fresh.map((s) => ({ s, x: x(s) })).sort((a, b) => b.x - a.x || +b.s.publishedAt - +a.s.publishedAt).map(({ s }) => s);
+  return { old, queue: ranked.slice(0, limit), later: ranked.slice(limit) };
 }
 
 /** Intraday: last 3h. At the open: anything from the previous 18h, for the first 90 minutes of the session. */

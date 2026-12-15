@@ -4,7 +4,9 @@ import { broker } from "../broker";
 import { env } from "../env";
 import { BudgetError, callLLM } from "../llm";
 import { CLASSIFY_RESPONSE, CLASSIFY_SYSTEM, CLASSIFY_VERSION, classifyInput, ClassifySchema, looksInjected, quoteIsVerbatim, type Classified, type ClassifyItem } from "../prompts";
+import { bestStory } from "../source-quality";
 import { errMsg } from "../util";
+import { runEnded } from "./end";
 
 export const runClassifier = (items: ClassifyItem[], cache = true) => callLLM({ purpose: "classify_news", promptVersion: CLASSIFY_VERSION, system: CLASSIFY_SYSTEM, input: classifyInput(items), schema: ClassifySchema, responseSchema: CLASSIFY_RESPONSE, preferred: "gemini", cache });
 
@@ -22,6 +24,7 @@ export async function movePct(symbol: string, published: Date): Promise<number |
 }
 
 export async function classify() {
+  if (await runEnded()) return { skipped: "the run has ended" };
   const cutoff = new Date(Date.now() - 18 * 3600e3);
   const old = await db().update(newsClusters).set({ status: "skipped" }).where(and(inArray(newsClusters.status, ["pending", "queued_retry"]), lt(newsClusters.firstSeenAt, cutoff))).returning({ id: newsClusters.id });
   if (old.length) await db().update(newsItems).set({ status: "skipped", skipReason: "went stale (over 18h) while queued" }).where(inArray(newsItems.clusterId, old.map((o) => o.id)));
@@ -34,8 +37,7 @@ export async function classify() {
     const items = await db().select().from(newsItems).where(inArray(newsItems.id, batch.flatMap((b) => b.itemIds)));
     const assets = new Map((await db().select().from(assetCache).where(inArray(assetCache.symbol, batch.map((b) => b.primarySymbol)))).map((a) => [a.symbol, a]));
     const inputs = await Promise.all(batch.map(async (c) => {
-      const mine = items.filter((i) => c.itemIds.includes(i.id)).sort((a, b) => b.snippet.length - a.snippet.length);
-      const it = mine[0], a = assets.get(c.primarySymbol);
+      const it = bestStory(items.filter((i) => c.itemIds.includes(i.id)))!, a = assets.get(c.primarySymbol);
       return { cluster: c, item: it, input: { id: c.id, symbol: c.primarySymbol, company: a?.name, sector: a?.sector, headline: it.headline, snippet: it.snippet, source: it.source, publishedAt: it.publishedAt, movePct: await movePct(c.primarySymbol, it.publishedAt).catch(() => null) } };
     }));
     const ids = batch.map((b) => b.id);

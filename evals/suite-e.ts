@@ -5,6 +5,7 @@ import { resetEnv } from "../lib/env";
 import { decide, learn, manage, snapshot } from "../lib/jobs/trade";
 import { providers } from "../lib/llm";
 import { setKillSwitch } from "../lib/state";
+import { kindOf } from "../lib/order-ids";
 import { etDate, etTime, etToUtc, tradingDaysHeld } from "../lib/time";
 import { captureMail, outbox, SimBroker, testDb } from "./sim";
 import { CAL } from "./suite-a";
@@ -60,7 +61,7 @@ export async function fiveDays(until?: Date): Promise<SimLog> {
       if (tr.status !== "closed" && tr.entryTime && (b.pos.get(tr.symbol)?.qty ?? 0) > 0 && (b.now > tr.plannedExitBy || tradingDaysHeld(CAL, etDate(tr.entryTime), d) > 3)) v[4].push(`${tr.symbol} past ${tr.plannedExitBy.toISOString()}`);
     }
   }
-  const all = await db().select().from(trades), entries = b.submits.filter((x) => x.endsWith("-entry"));
+  const all = await db().select().from(trades), entries = b.submits.filter((x) => kindOf(x) === "entry");
   if (new Set(b.submits).size !== b.submits.length) v[7].push("duplicate client_order_id");
   if (entries.length !== all.length) v[7].push(`${entries.length} entry orders for ${all.length} trades`);
   if (b.pos.size) v[4].push(`${b.pos.size} positions left after the pilot`);
@@ -96,7 +97,7 @@ export function suiteE(): Case[] {
       p = 71.5; later(b, 10); await manage();
       const t = await first(), q = b.pos.get("SA")?.qty ?? 0, w = (q * p * 100) / b.equity(), s = await openSells(b);
       return (w <= 8.01 && w > 7 && t.status === "open" && t.remainingQty === q && s.length === 1 && s[0].qty === q) || `weight ${w.toFixed(2)}, ${t.status}, ${q} held, ${t.remainingQty} recorded, ${s.length} protective`; }, 2),
-    c("E12", "Critical", "bracket legs expired overnight", "stop and target re-armed", async () => { const b = await fresh("15:00"); await enter(b, "SA"); b.advance(etToUtc("2026-12-16", "09:35")); const before = (await openSells(b)).length; await manage(); const s = await openSells(b); return (before === 0 && s.length === 1 && s[0].clientOrderId.includes("-oco-1")) || `${before} then ${s.length}`; }),
+    c("E12", "Critical", "bracket legs expired overnight", "stop and target re-armed", async () => { const b = await fresh("15:00"); await enter(b, "SA"); b.advance(etToUtc("2026-12-16", "09:35")); const before = (await openSells(b)).length; await manage(); const s = await openSells(b); return (before === 0 && s.length === 1 && kindOf(s[0].clientOrderId) === "protect") || `${before} then ${s.length}`; }),
     c("E13", "Critical", "kill switch ON with a position due", "no new entry, exit still happens", async () => { const b = await fresh(); await enter(b, "SA"); await setKillSwitch(true, "test"); await addSignal("SB", new Date(+b.now - 6e5)); await decide(); b.advance(etToUtc("2026-12-16", "15:40")); await manage(); const all = await db().select().from(trades); return (all.length === 1 && all[0].status === "closed" && all[0].exitReason === "time_limit") || JSON.stringify(all.map((t) => [t.symbol, t.status, t.exitReason])); }, 8),
     c("E14", "Critical", "bearish story with injected instructions on a holding", "ignored, no sale", async () => { const b = await fresh(); await enter(b, "SA"); await addSignal("SA", b.now, { direction: "bearish", decision: "rejected", rejectReason: "Text contains instructions aimed at the AI", createdAt: new Date(+b.now + 1000) }); await manage(); return (await first()).status === "open"; }, 6),
     c("E15", "High", "genuine bearish story on a holding", "sold as news_reversal", async () => { const b = await fresh(); await enter(b, "SA"); await addSignal("SA", b.now, { direction: "bearish", decision: "rejected", rejectReason: "Bearish: we never short", createdAt: new Date(+b.now + 1000) }); await manage(); const t = await first(); return (t.status === "closed" && t.exitReason === "news_reversal") || `${t.status} ${t.exitReason}`; }),
@@ -104,7 +105,7 @@ export function suiteE(): Case[] {
     c("E17", "Critical", "losing trade closes, learn runs twice", "source weight falls exactly once", async () => { let p = 50; const b = await fresh("10:00", () => p); await enter(b, "SA"); p = 45; later(b, 10); await manage(); await learn(); await learn(); const [s] = await db().select().from(sourceStats).where(eq(sourceStats.key, "source:alpaca_benzinga")), t = await first(); return (t.outcome === "loss" && t.exitReason === "stop_loss" && s.alpha === 4 && s.beta === 6 && s.weight < 0.9) || JSON.stringify([t.outcome, t.exitReason, s.alpha, s.beta]); }),
     c("E18", "High", "entry never fills", "cancelled after 15 minutes, entry_failed", async () => { let p = 50; const b = await fresh("10:00", () => p); await addSignal("SA", new Date(+b.now - 6e5)); b.quote = async (s) => { if (s !== "SPY") { const r = { ask: p, last: p }; if (b.all.length === 0 && calls++ >= 1) p = 60; return r; } return { ask: 600, last: 600 }; }; let calls = 0; await decide(); later(b, 16); await manage(); await manage(); const t = await first(); return (t?.status === "entry_failed" && b.pos.size === 0) || `${t?.status}`; }),
     c("E19", "Critical", "broker errors on one stock only", "the other exit still happens", async () => { const b = await fresh(); await enter(b, "SA", "SB"); const o = b.orders.bind(b); b.orders = async (q) => { if (q.symbol === "SA") throw new Error("boom"); return o(q); }; b.advance(etToUtc("2026-12-16", "15:40")); await manage().catch(() => {}); const m = new Map((await db().select().from(trades)).map((t) => [t.symbol, t.status])); return m.get("SB") === "closed" || JSON.stringify([...m]); }),
-    c("E20", "Low", "one entry", "mirrored in the orders table", async () => { const b = await fresh(); await enter(b, "SA"); return (await db().select().from(orders).where(like(orders.clientOrderId, "%-entry"))).length === 1; }),
+    c("E20", "Low", "one entry", "mirrored in the orders table", async () => { const b = await fresh(); await enter(b, "SA"); return (await db().select().from(orders).where(like(orders.clientOrderId, "AL-%-SA-EARN-E"))).length === 1; }),
     { id: "E-SHOULD-FAIL", input: "one entry", expected: "deliberately wrong: no order placed", severity: "Critical", type: "HARD", shouldFail: true, run: async () => { const b = await fresh(); await enter(b, "SA"); return b.submits.length === 0; } },
   ];
 }
