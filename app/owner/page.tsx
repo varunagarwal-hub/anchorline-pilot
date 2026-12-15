@@ -16,7 +16,7 @@ export default async function P() {
     : `The pilot is ${gain >= 0 ? "up" : "down"} ${usd(Math.abs(gain), 0)} after ${ts.length} ${ts.length === 1 ? "purchase" : "purchases"}${ahead == null ? "" : `, ${ahead >= 0 ? "ahead of" : "behind"} the US market`}. ${b.positions.length ? `It holds ${b.positions.length} ${b.positions.length === 1 ? "company" : "companies"}, the largest at ${pct(r.largest, 0)} of the money.` : "Everything is in cash right now."}`;
   return <><h1 className="text-sm text-mute">Summary for Mr Anand</h1><p className="mt-1 max-w-4xl text-xl font-medium leading-snug sm:text-2xl">{line}</p>
     <div className="stagger mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Big glow label="Total value" value={<NumberTicker value={b.equity} format="usd0" intro />} sub={b.at ? `as of ${when(b.at)}` : "starting value"} />
+      <Big glow label="Total value" value={<NumberTicker value={b.equity} format="usd0" />} sub={b.at ? `as of ${when(b.at)}` : "starting value"} />
       <Big label="Return since the start" value={<Delta pct={b.ret} />} sub={`from ${usd(STARTING_CAPITAL, 0)}`} />
       <Big label="Against the S&P 500" value={ahead == null ? "not yet" : <Delta pct={ahead} />} sub={b.spyRet == null ? "The comparison starts with the first session" : `the S&P 500 made ${signedPct(b.spyRet)}`} />
       <Big label="Trades that made money" value={winRate == null ? "none yet" : pct(winRate, 0)} sub={done.length ? `${wins} of ${done.length} finished trades` : "no finished trades"} />

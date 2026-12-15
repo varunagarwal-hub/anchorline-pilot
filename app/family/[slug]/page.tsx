@@ -20,7 +20,7 @@ export default async function P({ params }: { params: Promise<{ slug: string }> 
   const opens = s.open ? "We are waiting for news good enough to act on." : s.nextOpen ? `The market opens at ${clockIst(s.nextOpen)} IST.` : "The market is closed.";
   return <div className="mx-auto max-w-5xl">
     <section className="card overflow-hidden p-6 sm:p-9"><div className="glow" aria-hidden /><div className="relative"><h1 className="text-lg text-soft">{f.displayName}</h1><p className="mt-5 text-sm text-mute">Your family&apos;s share</p>
-      <div className="hero-num mt-2 text-[42px] sm:text-[56px]"><NumberTicker value={value} format="usd" intro /></div>
+      <div className="hero-num mt-2 text-[42px] sm:text-[56px]"><NumberTicker value={value} format="usd" /></div>
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg"><Delta usd={pl} pct={(pl / f.contributionUsd) * 100} className="font-semibold" /><span className="text-sm text-mute">since you put in {usd(f.contributionUsd, 0)}</span></div>
       <p className="mt-5 text-sm text-mute">That is {pct(share * 100)} of the whole portfolio: {f.units.toFixed(2)} units worth {usd(b.equity / TOTAL_UNITS)} each{b.at ? `, as of ${when(b.at)}` : ""}.</p></div></section>
     <div className="stagger mt-4 grid gap-4">

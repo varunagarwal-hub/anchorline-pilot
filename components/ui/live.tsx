@@ -19,21 +19,21 @@ export function AutoRefresh() {
   return null;
 }
 const FMT = { usd, usd0: (n: number) => usd(n, 0), signedUsd, signedPct, pct, int: (n: number) => num(n) };
-/** Tweens to a new value and briefly lights up green or red. `intro` also counts up on first view. The server always prints the real number. */
-export function NumberTicker({ value, format, intro, className }: { value: number; format: keyof typeof FMT; intro?: boolean; className?: string }) {
+/** Tweens to a new value and briefly lights up green or red. The first view shows the real number at once: a count-up would briefly show a wrong balance. */
+export function NumberTicker({ value, format, className }: { value: number; format: keyof typeof FMT; className?: string }) {
   const text = useRef<HTMLSpanElement>(null), [flash, setFlash] = useState(0), prev = useRef<number | null>(null);
   useEffect(() => {
-    const first = prev.current === null, from = first ? (intro ? value * 0.96 : value) : prev.current!;
+    const from = prev.current ?? value;
     prev.current = value;
     // Written straight to the page, so a count-up never re-renders React.
     const set = (n: number) => { if (text.current) text.current.textContent = FMT[format](n); };
     if (from === value || reducedMotion()) { set(value); return; }
-    let raf = 0; const t0 = performance.now(), ms = first ? 900 : 600;
-    if (!first) { setFlash(value > from ? 1 : -1); setTimeout(() => setFlash(0), 120); }
+    let raf = 0; const t0 = performance.now(), ms = 600;
+    setFlash(value > from ? 1 : -1); setTimeout(() => setFlash(0), 120);
     const step = (t: number) => { const k = Math.min(1, (t - t0) / ms); set(k === 1 ? value : from + (value - from) * (1 - (1 - k) ** 3)); if (k < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step);
     return () => { cancelAnimationFrame(raf); set(value); };
-  }, [value, intro, format]);
+  }, [value, format]);
   return <span className={`relative inline-block ${className ?? ""}`}><span aria-hidden className={`flash ${flash ? "flash-on" : ""}`} style={{ background: flash < 0 ? "var(--bad)" : "var(--good)" }} /><span aria-hidden ref={text} suppressHydrationWarning>{FMT[format](value)}</span><span className="sr-only">{FMT[format](value)}</span></span>;
 }
 export function CopyButton({ text, label }: { text: string; label: string }) {

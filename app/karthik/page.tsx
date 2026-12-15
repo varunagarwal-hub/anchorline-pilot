@@ -30,7 +30,7 @@ export default async function P() {
   });
   return <><h1 className="sr-only">Investment head overview</h1>
     <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4 min-[1800px]:grid-cols-8">
-      <section className="card col-span-2 p-4 sm:p-5"><div className="glow" aria-hidden /><div className="relative"><div className="eyebrow">Account value</div><div className="hero-num mt-2 text-[40px]"><NumberTicker value={b.equity} format="usd" intro /></div><div className="mt-2 text-[13px] text-mute">{b.at ? `as of ${when(b.at)}` : "starting value, broker not read yet"}</div></div></section>
+      <section className="card col-span-2 p-4 sm:p-5"><div className="glow" aria-hidden /><div className="relative"><div className="eyebrow">Account value</div><div className="hero-num mt-2 text-[40px]"><NumberTicker value={b.equity} format="usd" /></div><div className="mt-2 text-[13px] text-mute">{b.at ? `as of ${when(b.at)}` : "starting value, broker not read yet"}</div></div></section>
       <Kpi label="Today" value={<Delta usd={b.dayPl} />} sub={<Delta pct={dayPct(b)} />} />
       <Kpi label="Since start" value={<Delta pct={b.ret} />} sub={b.spyRet == null ? "S&P 500: not yet" : `S&P 500 ${signedPct(b.spyRet)}`} />
       <Kpi label="Cash" value={pct(b.cashPct)} sub={usd(b.cash, 0)} />
