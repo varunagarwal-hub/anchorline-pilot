@@ -5,7 +5,7 @@ import { fmtTime } from "./time";
 import { words } from "./util";
 
 /* ---------- 1. Who really sent it ---------- */
-export type AuthResult = { dkim: string; spf: string; dmarc: string; aligned: boolean; trusted: boolean };
+export type AuthResult = { dkim: string; spf: string; dmarc: string; aligned: boolean; trusted: boolean; /** any spf, dkim or dmarc result of fail or softfail */ failed: boolean };
 /**
  * Only the topmost Authentication-Results header, stamped by Gmail itself, is trusted: a sender can paste a fake one lower down.
  * "aligned" matters: spf=pass for evil.com proves nothing about a From: address at someone else's domain.
@@ -23,9 +23,32 @@ export function parseAuth(headers: string[], fromAddr: string): AuthResult {
   const sp = find("spf")[0], spDomain = sp?.match(/smtp\.mailfrom=("?)([^\s;"]+)\1/i)?.[2]?.toLowerCase().replace(/^.*@/, "");
   const dmarc = verdict(find("dmarc")[0]);
   const aligned = !!dkOk || (verdict(sp) === "pass" && same(spDomain));
-  return { dkim: dkOk ? "pass" : verdict(dk[0]), spf: verdict(sp), dmarc, aligned, trusted };
+  const failed = parts.some((p) => /^(spf|dkim|dmarc)=(fail|softfail)\b/i.test(p));
+  return { failed, dkim: dkOk ? "pass" : verdict(dk[0]), spf: verdict(sp), dmarc, aligned, trusted };
 }
-export const isAuthorized = (from: string, auth: AuthResult, allowed: string[]) => allowed.includes(from.toLowerCase()) && auth.trusted && auth.aligned && auth.dmarc !== "fail";
+/** With a Gmail stamp: it must pass for the sender's own domain, and nothing in it may say fail or softfail. */
+export const isAuthorized = (from: string, auth: AuthResult, allowed: string[]) => allowed.includes(from.toLowerCase()) && auth.trusted && auth.aligned && !auth.failed && auth.dmarc !== "fail";
+
+export type Route = { authHeaders: string[]; /** Received and X-Received, newest first */ received: string[]; /** Received-SPF and ARC results: signs that the mail came through an outside-facing server */ otherStamps: string[] };
+/** Google handing mail to itself: "by <Google host> with SMTP id ...". No "from" part, so no connecting machine and no outside IP address. */
+const INTERNAL_HOP = /^(x-)?received:\s*by\s+(2002:a[0-9a-f]{2}:[0-9a-f:]+|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.google\.com)\s+with\s+smtp\s+id\s+[\w.-]+\s*;[^;[\]]*$/i;
+export const onlyInternalHops = (received: string[]) => received.some((l) => /^received:/i.test(l)) && received.every((l) => INTERNAL_HOP.test(l.replace(/\s+/g, " ").trim()));
+/**
+ * Who sent it, and why we believe that.
+ * Mail between two accounts on the same Workspace domain can arrive without Gmail's stamp. Outside mail always passes Gmail's MX and gets one,
+ * so "no stamp of any kind, and at least one hop, all inside Google" is accepted for an authorised address on the mailbox's own domain. Anything else is refused.
+ */
+export function checkSender(from: string, r: Route, allowed: string[], mailbox: string | undefined): { ok: boolean; auth: AuthResult; reason: string } {
+  const auth = parseAuth(r.authHeaders, from), no = (reason: string) => ({ ok: false, auth, reason }), domain = (a?: string) => a?.split("@")[1]?.toLowerCase();
+  if (!allowed.includes(from.toLowerCase())) return no("sender is not authorised");
+  if (r.authHeaders.length) {
+    if (auth.failed) return no("Gmail's check shows a fail or softfail");
+    return isAuthorized(from, auth, allowed) ? { ok: true, auth, reason: "verified by Gmail's stamp" } : no("Gmail's check does not vouch for this sender");
+  }
+  if (!domain(mailbox) || domain(from) !== domain(mailbox)) return no("no Gmail stamp on mail from outside our domain");
+  if (r.otherStamps.length || !onlyInternalHops(r.received)) return no("no Gmail stamp, and the delivery path is not purely internal");
+  return { ok: true, auth, reason: "internal, verified by delivery path" };
+}
 
 /* ---------- 2. Send less ---------- */
 /** Only the sender's own new words. Quoted history, forwarded messages and signatures are never treated as instructions. */
