@@ -2,14 +2,14 @@
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { cache } from "react";
 import type { Clock } from "./broker";
-import { db, emailsIn, emailsOut, evalRuns, jobRuns, rulesVersions, signals } from "./db";
+import { db, emailsIn, emailsOut, evalRuns, families, jobRuns, rulesVersions, signals } from "./db";
 import { ordersLastHour } from "./engine";
 import { env } from "./env";
 import { signedPct } from "./format";
 import { healthReport } from "./health";
 import type { StoredBook } from "./jobs/trade";
 import { currentRules } from "./rules";
-import { STARTING_CAPITAL } from "./seed-data";
+import { STARTING_CAPITAL, TOTAL_UNITS } from "./seed-data";
 import { getState } from "./state";
 import { etDate, etToUtc, pilotDays, tradingDaysHeld, type TradingDay } from "./time";
 import { words } from "./util";
@@ -32,6 +32,12 @@ export const getSession = cache(async () => {
   return { open: h.marketOpen, nextOpen: next ? etToUtc(next.date, next.open) : clock && +new Date(clock.nextOpen) > now ? new Date(clock.nextOpen) : null, closes: h.marketOpen && today ? etToUtc(today.date, today.close) : null, sessionsLeft: left, totalDays: days.length, cal };
 });
 
+export type FamilyCard = { slug: string; name: string; share: number; value: number; day: number };
+/** Every family by name, valued from the latest account value. */
+export const getFamilies = cache(async (): Promise<FamilyCard[]> => {
+  const [all, b] = await Promise.all([db().select().from(families).orderBy(families.displayName), getBook()]);
+  return all.map((f) => { const s = f.units / TOTAL_UNITS; return { slug: f.slug, name: f.displayName.replace(/ Family$/, ""), share: s * 100, value: b.equity * s, day: b.dayPl * s }; });
+});
 export type TapeItem = { key: string; symbol: string; text: string; tone: -1 | 0 | 1; href?: string };
 /** `holdings` is all that families and the owner see. Karthik also sees the latest decisions. */
 export const getTape = cache(async (full: boolean): Promise<TapeItem[]> => {

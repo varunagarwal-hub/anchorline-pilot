@@ -119,6 +119,8 @@ Current values use $100.00 per unit, the account's value on 15 Dec 2026 before t
 | Reddy | $4,000 | 40 | 4.0% | $4,000.00 |
 | **Total** | **$100,000** | **1,000** | **100%** | **$100,000.00** |
 
+Every family page is public in this pilot, so anyone reviewing it can open them all. A real deployment would give each family a private login or link.
+
 ## Assumptions
 
 - **Family split.** The brief gives no split. Contributions are illustrative: 14 families, $100,000 in total, 1,000 units at $100 each. See [Family allocation](#family-allocation).

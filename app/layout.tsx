@@ -9,5 +9,5 @@ export const viewport: Viewport = { themeColor: "#07090d", colorScheme: "dark" }
 /** Restores the collapsed sidebar before the first paint, so the page never jumps. */
 const NAV = `try{if(localStorage.getItem("nav")==="mini")document.documentElement.dataset.nav="mini"}catch(e){}`;
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning><body><script dangerouslySetInnerHTML={{ __html: NAV }} /><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-raised focus:px-4 focus:py-2">Skip to content</a><div className="shell-banner relative"><Disclaimer /></div>{children}</body></html>;
+  return <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning><body><script dangerouslySetInnerHTML={{ __html: NAV }} /><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-raised focus:px-4 focus:py-2">Skip to content</a><aside aria-label="Notice" className="shell-banner relative"><Disclaimer /></aside>{children}</body></html>;
 }
