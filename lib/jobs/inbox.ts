@@ -88,7 +88,7 @@ export async function handleEmail(m: Incoming, now = new Date()): Promise<string
   const [row] = await db().select().from(emailsIn).where(eq(emailsIn.messageId, m.messageId));
   if (row.processedAt) return "duplicate";
   const finish = async (v: Partial<typeof emailsIn.$inferInsert>) => { await db().update(emailsIn).set({ ...v, processedAt: new Date() }).where(eq(emailsIn.id, row.id)); return v.actionTaken!; };
-  if (m.from === e.GMAIL_USER?.toLowerCase()) return finish({ classification: "other", actionTaken: "ignored: our own address" });
+  if (m.from && [e.PILOT_EMAIL, e.GMAIL_USER?.toLowerCase()].includes(m.from)) return finish({ classification: "other", actionTaken: "ignored: our own address" });
   // Unauthorised mail never reaches a model, changes nothing and gets no reply.
   if (!ok) return finish({ classification: "spam_or_injection", actionTaken: e.AUTHORIZED_SENDERS.includes(m.from) ? "ignored: sender failed authentication (possible spoof)" : "ignored: unauthorised sender" });
   if (m.automatic) return finish({ classification: "other", actionTaken: "ignored: automatic reply" });
@@ -109,29 +109,43 @@ export async function handleEmail(m: Incoming, now = new Date()): Promise<string
   return finish({ classification: d.classification, parsedChange: { model_output: parsed, applied: d.kind === "apply" ? d.patch : {}, refused: d.refused, effective: d.effective, free_text_constraint: d.constraint }, actionTaken: d.kind === "apply" ? `${action}: ${d.diff.map((x) => words(x.key)).join(", ")}${d.refused.length ? " (part refused)" : ""}` : action, replyEmailId: sent.id });
 }
 
+/** The only folder the pilot ever opens. A Gmail filter puts mail for the plus address there. If it is missing the job fails; it never falls back to INBOX. */
+export const PILOT_FOLDER = "anchorline";
+/** True only when a To or Delivered-To header carries the pilot's plus address. */
+export function isPilotMail(headers: string, pilot: string | undefined): boolean {
+  if (!pilot?.includes("+")) return false;
+  const needle = pilot.slice(0, pilot.indexOf("@") + 1).toLowerCase();
+  return headers.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).some((l) => /^(to|delivered-to)\s*:/i.test(l) && l.toLowerCase().includes(needle));
+}
+export type MailClient = Pick<ImapFlow, "getMailboxLock" | "search" | "fetchOne" | "messageFlagsAdd">;
+/** Address headers are checked first. A message for any other address is never opened, marked or stored; it is only counted. */
+export async function readFolder(c: MailClient, handle: (m: Incoming) => Promise<string> = handleEmail) {
+  const pilot = env().PILOT_EMAIL, actions: string[] = [], errors: string[] = [];
+  let skipped = 0;
+  const lock = await c.getMailboxLock(PILOT_FOLDER);
+  try {
+    const uids = ((await c.search({ seen: false }, { uid: true })) || []).slice(-200);
+    const t0 = Date.now();
+    for (const uid of uids) {
+      if (Date.now() - t0 > 40_000 || actions.length >= 40) break; // the rest stay unread for the next run
+      try {
+        const head = await c.fetchOne(String(uid), { headers: ["to", "delivered-to"] }, { uid: true });
+        if (!head || !head.headers || !isPilotMail(head.headers.toString("utf8"), pilot)) { skipped++; continue; }
+        const msg = await c.fetchOne(String(uid), { source: true }, { uid: true });
+        if (!msg || !msg.source) continue;
+        actions.push(await handle({ ...await parseRaw(msg.source), to: pilot! }));
+        await c.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true }); // only after everything is committed
+      } catch (e) { errors.push(errMsg(e)); }
+    }
+  } finally { lock.release(); }
+  if (errors.length && !actions.length) throw new Error(errors.join(" | "));
+  return { processed: actions.length, skipped, actions, errors };
+}
 export async function inbox() {
   requireEnv("gmail");
   const c = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: env().GMAIL_USER!, pass: env().GMAIL_APP_PASSWORD! }, logger: false, connectionTimeout: 12_000, socketTimeout: 45_000 });
   c.on("error", (e: unknown) => console.error("[imap]", errMsg(e)));
   await c.connect();
-  const actions: string[] = [], errors: string[] = [];
-  try {
-    const lock = await c.getMailboxLock("INBOX");
-    try {
-      const uids = ((await c.search({ seen: false }, { uid: true })) || []).slice(-40);
-      const t0 = Date.now();
-      for (const uid of uids) {
-        if (Date.now() - t0 > 40_000) break; // the rest stay unread for the next run
-        try {
-          const msg = await c.fetchOne(String(uid), { source: true }, { uid: true });
-          if (!msg || !msg.source) continue;
-          actions.push(await handleEmail(await parseRaw(msg.source)));
-          await c.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true }); // only after everything is committed
-        } catch (e) { errors.push(errMsg(e)); }
-      }
-    } finally { lock.release(); }
-  } finally { await c.logout().catch(() => c.close()); }
-  if (errors.length && !actions.length) throw new Error(errors.join(" | "));
-  return { processed: actions.length, actions, errors };
+  try { return await readFolder(c); } finally { await c.logout().catch(() => c.close()); }
 }
 export const recentRuleChanges = (since: Date) => db().select().from(rulesVersions).where(and(gte(rulesVersions.createdAt, since), ne(rulesVersions.createdBy, "seed")));

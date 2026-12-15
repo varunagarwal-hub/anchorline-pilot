@@ -6,7 +6,7 @@ Deadline: 16 December 2026, 11:59 PM IST.
 |---|---|
 | Live URL | https://anchorline-pilot-tan.vercel.app |
 | Repository | https://github.com/varunagarwal-hub/anchorline-pilot (private: give graders access, or make it public) |
-| Email address the agent sends and reads from | TO FILL IN: the dedicated Gmail address |
+| Email address the agent sends and reads from | varun_agarwal+anchorline@pg27.mesaschool.co |
 | Components map | [components-map.png](components-map.png) |
 
 ## Checklist

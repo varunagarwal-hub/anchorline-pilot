@@ -5,7 +5,7 @@ import { env, requireEnv } from "./env";
 import { errMsg, escapeHtml } from "./util";
 
 export type Mail = { dedupeKey: string; type: "daily_report" | "rule_ack" | "reply" | "alert"; to?: string; subject: string; text: string; html?: string; inReplyTo?: string; references?: string[]; facts?: unknown };
-export type Transport = (m: { from: string; to: string; subject: string; text: string; html: string; inReplyTo?: string; references?: string[]; headers?: Record<string, string> }) => Promise<string>;
+export type Transport = (m: { from: string; replyTo: string; to: string; subject: string; text: string; html: string; inReplyTo?: string; references?: string[]; headers?: Record<string, string> }) => Promise<string>;
 const gmail: Transport = async (m) => {
   requireEnv("gmail");
   const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: env().GMAIL_USER, pass: env().GMAIL_APP_PASSWORD }, connectionTimeout: 10_000, socketTimeout: 15_000 });
@@ -27,7 +27,7 @@ export async function sendEmail(m: Mail): Promise<{ id: number; status: "sent" |
     if (!r) return { id: old.id, status: "duplicate" };
   }
   try {
-    const messageId = await transport({ from: `Anchorline Pilot <${env().GMAIL_USER}>`, to: row.toAddr, subject: m.subject, text: m.text, html: row.bodyHtml, inReplyTo: m.inReplyTo, references: m.references, headers: { "Auto-Submitted": "auto-generated" } });
+    const messageId = await transport({ from: `Anchorline Pilot <${env().PILOT_EMAIL}>`, replyTo: env().PILOT_EMAIL!, to: row.toAddr, subject: m.subject, text: m.text, html: row.bodyHtml, inReplyTo: m.inReplyTo, references: m.references, headers: { "Auto-Submitted": "auto-generated" } });
     await db().update(emailsOut).set({ status: "sent", sentAt: new Date(), messageId, error: null }).where(eq(emailsOut.id, r.id));
     return { id: r.id, status: "sent" };
   } catch (e) { const error = errMsg(e); await db().update(emailsOut).set({ status: "failed", error }).where(eq(emailsOut.id, r.id)); return { id: r.id, status: "failed", error }; }

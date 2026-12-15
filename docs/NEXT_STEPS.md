@@ -15,7 +15,7 @@ Put each value in `.env.local` next to its name. Never paste keys into chat.
 
 | Name | Where to get it |
 |---|---|
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A new Gmail account used only for this, with 2-step verification on, then an App Password. This also switches on the SEC filings source |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | The Gmail login and an App Password. The pilot opens only the label `anchorline`, which a Gmail filter fills with mail for the plus address in `PILOT_EMAIL`. `SEC_USER_AGENT` switches on the SEC filings source |
 
 ## Optional
 

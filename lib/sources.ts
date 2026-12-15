@@ -71,7 +71,7 @@ async function cikToTicker() {
 }
 export async function fetch8k(): Promise<RawItem[]> {
   const ua = secUserAgent();
-  if (!ua) throw new Error("SEC needs a contact address: set GMAIL_USER");
+  if (!ua) throw new Error("SEC needs a contact address: set SEC_USER_AGENT");
   const items = parse8k(await getText("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&count=100&output=atom", ua));
   const map = await cikToTicker();
   return items.map((i) => ({ ...i, symbols: map.has(i.cik!) ? [map.get(i.cik!)!] : [] }));

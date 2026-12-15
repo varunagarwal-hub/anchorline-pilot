@@ -10,6 +10,8 @@ const schema = z.object({
   ALPACA_KEY_ID: opt.refine((v) => !v || v.startsWith("PK"), "must be a PAPER key (starts with PK)"),
   ALPACA_SECRET_KEY: opt,
   GEMINI_API_KEY: opt, GEMINI_MODEL: opt, GROQ_API_KEY: opt, GROQ_MODEL: opt,
+  // The login is a personal mailbox. PILOT_EMAIL is its plus address: the only address the pilot reads for, sends from or shows.
+  PILOT_EMAIL: opt.transform((v) => v?.toLowerCase()).refine((v) => !v || /^[^\s@+]+\+[^\s@+]+@[^\s@]+$/.test(v), "must be a plus address such as name+pilot@example.com"),
   GMAIL_USER: opt, GMAIL_APP_PASSWORD: opt.transform((v) => v?.replace(/\s/g, "")),
   REPORT_TO: z.string().default("squad_1@pg27.mesaschool.co"),
   AUTHORIZED_SENDERS: z.string().default("squad_1@pg27.mesaschool.co").transform((s) => s.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)),
@@ -42,7 +44,7 @@ const GROUPS = {
   alpaca: ["ALPACA_KEY_ID", "ALPACA_SECRET_KEY"],
   gemini: ["GEMINI_API_KEY", "GEMINI_MODEL"],
   groq: ["GROQ_API_KEY", "GROQ_MODEL"],
-  gmail: ["GMAIL_USER", "GMAIL_APP_PASSWORD"],
+  gmail: ["PILOT_EMAIL", "GMAIL_USER", "GMAIL_APP_PASSWORD"],
 } as const;
 export type EnvGroup = keyof typeof GROUPS;
 export const missingEnv = (...groups: EnvGroup[]) =>
@@ -53,6 +55,6 @@ export function requireEnv(...groups: EnvGroup[]) {
 }
 export const secUserAgent = () => {
   const e = env();
-  return e.SEC_USER_AGENT || (e.GMAIL_USER ? `Anchorline Pilot ${e.GMAIL_USER}` : undefined);
+  return e.SEC_USER_AGENT || (e.PILOT_EMAIL ? `Anchorline Pilot ${e.PILOT_EMAIL}` : undefined);
 };
 export const appUrl = () => env().APP_BASE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
