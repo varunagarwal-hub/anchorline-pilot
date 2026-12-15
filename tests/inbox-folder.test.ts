@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { resetEnv } from "../lib/env";
-import { isPilotMail, readFolder, type Incoming, type MailClient } from "../lib/jobs/inbox";
+import { isOwnAddress, isPilotMail, readFolder, type Incoming, type MailClient } from "../lib/jobs/inbox";
 const PILOT = "jo+pilot@school.test";
 beforeAll(() => { vi.stubEnv("PILOT_EMAIL", PILOT); resetEnv(); });
 afterAll(() => { vi.unstubAllEnvs(); resetEnv(); });
@@ -33,4 +33,12 @@ it("fails instead of falling back to INBOX when the label is missing", async () 
   const open = vi.fn().mockRejectedValue(new Error("no such folder"));
   await expect(readFolder({ getMailboxLock: open } as unknown as MailClient)).rejects.toThrow("no such folder");
   expect(open.mock.calls).toEqual([["anchorline"]]);
+});
+it("ignores its own login address unless that address is authorised, and always ignores the plus address", () => {
+  vi.stubEnv("GMAIL_USER", "jo@school.test");
+  for (const [allowed, own] of [["boss@x.test", true], ["boss@x.test,jo@school.test", false]] as const) {
+    vi.stubEnv("AUTHORIZED_SENDERS", allowed); resetEnv();
+    expect(isOwnAddress("jo@school.test")).toBe(own);
+    expect(isOwnAddress(PILOT)).toBe(true);
+  }
 });

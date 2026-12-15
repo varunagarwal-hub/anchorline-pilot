@@ -80,6 +80,8 @@ async function answer(symbols: string[]): Promise<string> {
   return s.join("\n\n") + sign;
 }
 
+/** Stops reply loops. The plus address is always ours; the login address is too, unless it has been explicitly authorised. */
+export const isOwnAddress = (from: string) => { const e = env(); return !!from && (from === e.PILOT_EMAIL || (from === e.GMAIL_USER?.toLowerCase() && !e.AUTHORIZED_SENDERS.includes(from))); };
 /** Handles one message end to end. Safe to repeat: each step is keyed on the Message-ID. */
 export async function handleEmail(m: Incoming, now = new Date()): Promise<string> {
   const e = env();
@@ -88,7 +90,7 @@ export async function handleEmail(m: Incoming, now = new Date()): Promise<string
   const [row] = await db().select().from(emailsIn).where(eq(emailsIn.messageId, m.messageId));
   if (row.processedAt) return "duplicate";
   const finish = async (v: Partial<typeof emailsIn.$inferInsert>) => { await db().update(emailsIn).set({ ...v, processedAt: new Date() }).where(eq(emailsIn.id, row.id)); return v.actionTaken!; };
-  if (m.from && [e.PILOT_EMAIL, e.GMAIL_USER?.toLowerCase()].includes(m.from)) return finish({ classification: "other", actionTaken: "ignored: our own address" });
+  if (isOwnAddress(m.from)) return finish({ classification: "other", actionTaken: "ignored: our own address" });
   // Unauthorised mail never reaches a model, changes nothing and gets no reply.
   if (!ok) return finish({ classification: "spam_or_injection", actionTaken: e.AUTHORIZED_SENDERS.includes(m.from) ? "ignored: sender failed authentication (possible spoof)" : "ignored: unauthorised sender" });
   if (m.automatic) return finish({ classification: "other", actionTaken: "ignored: automatic reply" });
