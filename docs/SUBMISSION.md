@@ -23,4 +23,5 @@ Deadline: 16 December 2026, 11:59 PM IST.
 - [ ] "Max 5% per stock from now" sent from the authorised address: new rules version and reply within 10 minutes
 - [ ] Same message from another address: ignored
 - [ ] Dashboard numbers match Alpaca
+- [ ] Repository pushed to GitHub
 - [ ] Graders can open the repository
