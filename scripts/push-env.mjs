@@ -5,7 +5,7 @@ import { parse } from "dotenv";
 const env = parse(readFileSync(".env.local")), SKIP = new Set(["DATABASE_URL_DEV", "CRONJOB_API_KEY"]);
 let bad = 0;
 for (const [k, v] of Object.entries(env)) {
-  if (SKIP.has(k)) continue;
+  if (SKIP.has(k) || k.startsWith("VERCEL_")) continue;
   if (!v) { console.log("blank   ", k); continue; }
   const r = spawnSync("vercel", ["env", "add", k, "production", "--force"], { input: v, shell: process.platform === "win32", encoding: "utf8" });
   if (r.status) bad++;
