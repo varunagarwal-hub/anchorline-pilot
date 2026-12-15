@@ -18,8 +18,7 @@
     "seed": "tsx scripts/seed.ts",
     "eval": "tsx scripts/eval.ts",
     "eval:http": "tsx scripts/eval-http.ts",
-    "smoke": "tsx scripts/smoke.ts",
-    "backtest": "tsx scripts/backtest.ts"
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

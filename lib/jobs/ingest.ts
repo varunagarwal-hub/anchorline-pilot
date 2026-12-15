@@ -37,7 +37,7 @@ export async function ingest() {
   // Sources are independent: one being down never stops the others.
   const results = await Promise.allSettled(jobs.map(([, f]) => f()));
   const items: RawItem[] = [];
-  results.forEach((r, i) => { if (r.status === "fulfilled") { items.push(...r.value); fetched[jobs[i][0]] = r.value.length; } else errors[jobs[i][0]] = errMsg(r.reason); });
+  results.forEach((r, i) => { if (r.status === "fulfilled") { items.push(...r.value); fetched[jobs[i][0]] = (fetched[jobs[i][0]] ?? 0) + r.value.length; } else errors[jobs[i][0]] = errMsg(r.reason); });
   if (results.every((r) => r.status === "rejected")) throw new Error("Every news source failed: " + JSON.stringify(errors));
 
   const recent = items.filter((i) => i.headline && !isNaN(+i.publishedAt) && now.getTime() - +i.publishedAt < 24 * 3600e3).sort((a, b) => +a.publishedAt - +b.publishedAt);

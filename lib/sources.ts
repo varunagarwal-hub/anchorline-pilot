@@ -37,6 +37,7 @@ export function explicitTickers(s: string): string[] {
 }
 export const RSS_FEEDS: [string, string][] = [
   ["prnewswire", "https://www.prnewswire.com/rss/news-releases-list.rss"],
+  ...["financial-services", "health", "business-technology", "energy"].map((c): [string, string] => ["prnewswire", "https://www.prnewswire.com/rss/" + c + "-latest-news/" + c + "-latest-news-list.rss"]),
   ["businesswire", "https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJeEFpRWg=="],
   ["globenewswire", "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20about%20Public%20Companies"],
   ["fed", "https://www.federalreserve.gov/feeds/press_all.xml"],
