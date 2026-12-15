@@ -13,15 +13,15 @@ Times are for December (New York is UTC-5). Jobs check the market clock themselv
 
 | # | URL | Schedule | IST | UTC crontab |
 |---|---|---|---|---|
-| 1 | https://YOUR-APP.vercel.app/api/jobs/ingest?async=1 | every 10 min, 24/7 | all day | `*/10 * * * *` |
-| 2 | https://YOUR-APP.vercel.app/api/jobs/classify?async=1 | every 5 min, 24/7 | all day | `2-59/5 * * * *` |
-| 3 | https://YOUR-APP.vercel.app/api/jobs/decide?async=1 | every 10 min, Mon-Fri 9:00-15:59 ET | 7:30 PM to 2:29 AM | `4-59/10 14-20 * * 1-5` |
-| 4 | https://YOUR-APP.vercel.app/api/jobs/manage?async=1 | every 5 min, Mon-Fri 9:00-15:59 ET | 7:30 PM to 2:29 AM | `1-59/5 14-20 * * 1-5` |
-| 5 | https://YOUR-APP.vercel.app/api/jobs/inbox?async=1 | every 10 min, 24/7 | all day | `3-59/10 * * * *` |
-| 6 | https://YOUR-APP.vercel.app/api/jobs/snapshot?async=1 | every 15 min, Mon-Fri 9:00-16:59 ET | 7:30 PM to 3:29 AM | `8-59/15 14-21 * * 1-5` |
-| 7 | https://YOUR-APP.vercel.app/api/jobs/learn?async=1 | hourly at :20 | all day | `20 * * * *` |
-| 8 | https://YOUR-APP.vercel.app/api/jobs/report?async=1 | 19:30 IST Mon-Fri, second try 19:40 (never sends twice) | 7:30 PM and 7:40 PM | `0,10 14 * * 1-5` |
-| 9 | https://YOUR-APP.vercel.app/api/jobs/report?async=1 | final summary, 03:00 IST Saturday, second try 03:10 | Sat 3:00 AM and 3:10 AM | `30,40 21 * * 5` |
+| 1 | https://anchorline-pilot-tan.vercel.app/api/jobs/ingest?async=1 | every 10 min, 24/7 | all day | `*/10 * * * *` |
+| 2 | https://anchorline-pilot-tan.vercel.app/api/jobs/classify?async=1 | every 5 min, 24/7 | all day | `2-59/5 * * * *` |
+| 3 | https://anchorline-pilot-tan.vercel.app/api/jobs/decide?async=1 | every 10 min, Mon-Fri 9:00-15:59 ET | 7:30 PM to 2:29 AM | `4-59/10 14-20 * * 1-5` |
+| 4 | https://anchorline-pilot-tan.vercel.app/api/jobs/manage?async=1 | every 5 min, Mon-Fri 9:00-15:59 ET | 7:30 PM to 2:29 AM | `1-59/5 14-20 * * 1-5` |
+| 5 | https://anchorline-pilot-tan.vercel.app/api/jobs/inbox?async=1 | every 10 min, 24/7 | all day | `3-59/10 * * * *` |
+| 6 | https://anchorline-pilot-tan.vercel.app/api/jobs/snapshot?async=1 | every 15 min, Mon-Fri 9:00-16:59 ET | 7:30 PM to 3:29 AM | `8-59/15 14-21 * * 1-5` |
+| 7 | https://anchorline-pilot-tan.vercel.app/api/jobs/learn?async=1 | hourly at :20 | all day | `20 * * * *` |
+| 8 | https://anchorline-pilot-tan.vercel.app/api/jobs/report?async=1 | 19:30 IST Mon-Fri, second try 19:40 (never sends twice) | 7:30 PM and 7:40 PM | `0,10 14 * * 1-5` |
+| 9 | https://anchorline-pilot-tan.vercel.app/api/jobs/report?async=1 | final summary, 03:00 IST Saturday, second try 03:10 | Sat 3:00 AM and 3:10 AM | `30,40 21 * * 5` |
 
 If you type the UTC crontab in by hand, set that entry's time zone to UTC.
 
