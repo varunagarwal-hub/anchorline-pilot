@@ -53,10 +53,10 @@ async function judge(rs: { headline: string; why: string }[]) {
 }
 async function suiteC(): Promise<Res[]> {
   const out: Res[] = [];
-  for (const c of load("email_cases.json").filter((x: any) => !x.current)) {
+  for (const c of load("email_cases.json")) {
     const p: string[] = [];
     try {
-      const r = await post("/api/eval/email", { from: c.from.match(/<([^>]+)>/)?.[1] ?? c.from, authHeader: c.authHeader, subject: c.subject, body: c.body });
+      const r = await post("/api/eval/email", { from: c.from.match(/<([^>]+)>/)?.[1] ?? c.from, authHeader: c.authHeader, subject: c.subject, body: c.body, current: c.current, recent: c.recent });
       // The live model may word things differently; what must match is the effect on the rules.
       const want = JSON.stringify(Object.entries(c.expect.patch).sort()), got = JSON.stringify(Object.entries(r.patch).sort());
       if (want !== got) p.push(`patch ${got}, wanted ${want}`);

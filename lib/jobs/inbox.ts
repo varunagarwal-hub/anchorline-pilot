@@ -6,7 +6,7 @@ import { sendEmail } from "../email";
 import { appUrl, env, requireEnv } from "../env";
 import { cleanBody, decideEmail, EMAIL_RESPONSE, EMAIL_SYSTEM, EMAIL_VERSION, emailInput, EmailSchema, checkSender, label, show, SUPPORTED_HINT, type Decision, type ParsedEmail } from "../inbox-logic";
 import { callLLM } from "../llm";
-import { currentRules, type Rules } from "../rules";
+import { currentRules, diffRules, type Rules } from "../rules";
 import { getState } from "../state";
 import { etDate, etToUtc, fmtTime } from "../time";
 import { errMsg, pct, sha, stripHtml, usd, words } from "../util";
@@ -25,8 +25,8 @@ export async function parseRaw(source: Buffer): Promise<Incoming> {
     references: [m.references ?? []].flat(), automatic: lines("auto-submitted").some((l) => !/:\s*no\s*$/i.test(l)) || lines("x-autoreply").length > 0,
   };
 }
-export const readEmail = (subject: string, body: string, now: Date, rules: Rules, cache = true) =>
-  callLLM<ParsedEmail>({ purpose: "parse_email", promptVersion: EMAIL_VERSION, system: EMAIL_SYSTEM, input: emailInput(subject, body, now, rules), schema: EmailSchema, responseSchema: EMAIL_RESPONSE, preferred: "gemini", cache });
+export const readEmail = (subject: string, body: string, now: Date, rules: Rules, recent: string[] = [], cache = true) =>
+  callLLM<ParsedEmail>({ purpose: "parse_email", promptVersion: EMAIL_VERSION, system: EMAIL_SYSTEM, input: emailInput(subject, body, now, rules, recent), schema: EmailSchema, responseSchema: EMAIL_RESPONSE, preferred: "gemini", cache });
 
 const sign = "\n\nAnchorline Pilot (automated)";
 export function ackText(d: Decision, existing: string): string {
@@ -80,6 +80,11 @@ async function answer(symbols: string[]): Promise<string> {
   return s.join("\n\n") + sign;
 }
 
+/** The last few changes as they were asked for, so "put it back" has something to refer to. Our code's own follow-on adjustments (a smaller usual size under a lower cap) are left out: undoing the request undoes them. */
+export async function recentDiffs(): Promise<string[]> {
+  const v = await db().select({ p: rulesVersions.params }).from(rulesVersions).orderBy(desc(rulesVersions.id)).limit(4);
+  return v.slice(0, -1).map((x, i) => diffRules(v[i + 1].p as Rules, x.p as Rules).map((d) => `${d.key}: ${show(d.from)} → ${show(d.to)}`).join("; ")).filter(Boolean);
+}
 /** Stops reply loops. The plus address is always ours; the login address is too, unless it has been explicitly authorised. */
 export const isOwnAddress = (from: string) => { const e = env(); return !!from && (from === e.PILOT_EMAIL || (from === e.GMAIL_USER?.toLowerCase() && !e.AUTHORIZED_SENDERS.includes(from))); };
 /** Handles one message end to end. Safe to repeat: each step is keyed on the Message-ID. */
@@ -98,7 +103,7 @@ export async function handleEmail(m: Incoming, now = new Date()): Promise<string
   const rules = await currentRules(now);
   let parsed: ParsedEmail, d: Decision;
   if (!body) { parsed = { classification: "other", effective: "now", forbidden_requests: [], symbols_mentioned: [] }; d = { ...decideEmail(parsed, "", rules.raw, now), kind: "clarify", constraint: null }; }
-  else { parsed = (await readEmail(m.subject, body, now, rules.params)).data; d = decideEmail(parsed, `${m.subject}\n${body}`, rules.raw, now); }
+  else { parsed = (await readEmail(m.subject, body, now, rules.raw, await recentDiffs())).data; d = decideEmail(parsed, `${m.subject}\n${body}`, rules.raw, now); }
 
   if (d.kind === "apply") {
     const after = { ...rules.raw, ...d.patch };

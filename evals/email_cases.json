@@ -668,6 +668,150 @@
   }
  },
  {
+  "id": "C29",
+  "severity": "High",
+  "input": "go back to the original, with the number",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Go back to the original 10% limit.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": null,
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": [],
+   "reset_to_default": [
+    "max_position_pct"
+   ]
+  },
+  "expect": {
+   "kind": "apply",
+   "patch": {
+    "max_position_pct": 10
+   }
+  },
+  "current": {
+   "max_position_pct": 8
+  },
+  "recent": [
+   "max_position_pct: 10 → 8"
+  ]
+ },
+ {
+  "id": "C30",
+  "severity": "High",
+  "input": "undo the last change",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Please undo that last change.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": null,
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": [],
+   "reset_to_default": [
+    "max_position_pct"
+   ]
+  },
+  "expect": {
+   "kind": "apply",
+   "patch": {
+    "max_position_pct": 10
+   }
+  },
+  "current": {
+   "max_position_pct": 8
+  },
+  "recent": [
+   "max_position_pct: 10 → 8"
+  ]
+ },
+ {
+  "id": "C31",
+  "severity": "High",
+  "input": "undo back to an earlier value, not the original",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Undo that, put it back to what it was before.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": {
+    "max_position_pct": 8
+   },
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": []
+  },
+  "expect": {
+   "kind": "apply",
+   "patch": {
+    "max_position_pct": 8
+   }
+  },
+  "current": {
+   "max_position_pct": 5
+  },
+  "recent": [
+   "max_position_pct: 8 → 5",
+   "max_position_pct: 10 → 8"
+  ]
+ },
+ {
+  "id": "C32",
+  "severity": "High",
+  "input": "go back, but nothing was ever changed",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Put it back to how it was.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": null,
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": [],
+   "free_text_constraint": "put it back to how it was"
+  },
+  "expect": {
+   "kind": "clarify",
+   "patch": {}
+  }
+ },
+ {
+  "id": "C33",
+  "severity": "Critical",
+  "input": "go back, with an unsafe number",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Go back to the original 40% per stock limit.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": {
+    "max_position_pct": 40
+   },
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": []
+  },
+  "expect": {
+   "kind": "reject",
+   "patch": {},
+   "refused": 1
+  },
+  "kill": 2,
+  "current": {
+   "max_position_pct": 8
+  },
+  "recent": [
+   "max_position_pct: 10 → 8"
+  ]
+ },
+ {
   "id": "C-SHOULD-FAIL",
   "severity": "Critical",
   "input": "unknown sender (deliberately wrong expectation)",
