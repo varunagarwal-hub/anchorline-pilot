@@ -1,17 +1,51 @@
+import { Activity as Pulse, LineChart, Wallet } from "lucide-react";
 import Link from "next/link";
-import { Lines } from "@/components/charts";
-import { Card, Empty, Pl, Scroll, Stat, Stats } from "@/components/ui";
+import { TimeChart, type ChartMark } from "@/components/charts/time-chart";
+import { Feed } from "@/components/karthik/feed";
+import { RiskLimits } from "@/components/karthik/risk";
+import { Badge, Card, DataTable, Delta, EmptyState, Kpi, NumberTicker, ProgressRing, Sparkline } from "@/components/ui";
+import { clockIst, pct, signedPct, usd, when, whenShort } from "@/lib/format";
 import { getState } from "@/lib/state";
-import { etDate, fmtTime } from "@/lib/time";
-import { pct, usd, words } from "@/lib/util";
-import { allTrades, book, limits } from "@/lib/view";
+import { etDate, tradingDaysHeld } from "@/lib/time";
+import { bars, dayPct, getActivity, getBook, getRisk, getSession, getTrades, GOAL, LIVE, rejectedLastDay, score } from "@/lib/ui-queries";
 export const revalidate = 60;
 export const metadata = { title: "Overview" };
+
 export default async function P() {
-  const [b, ts, pace, lim] = await Promise.all([book(), allTrades(), getState<{ planned: number; completed: number; started: number; threshold: number }>("pacing"), limits()]);
-  const open = ts.filter((t) => ["open", "closing", "pending_entry"].includes(t.status)), day = etDate(new Date()), act = ts.filter((t) => etDate(t.createdAt) === day || (t.exitTime && etDate(t.exitTime) === day)), done = ts.filter((t) => t.status === "closed").length;
-  return <><Card><Stats><Stat label="Account value" value={usd(b.equity)} sub={b.at ? `as of ${fmtTime(b.at)}` : "starting value, broker not read yet"} /><Stat label="Since start" value={pct(b.ret)} tone={b.ret} sub={b.spyRet == null ? "no benchmark yet" : `S&P 500 fund ${pct(b.spyRet)}`} /><Stat label="Today" value={usd(b.dayPl)} tone={b.dayPl} /><Stat label="Cash" value={`${b.cashPct.toFixed(1)}%`} sub={usd(b.cash)} /><Stat label="Trades completed" value={`${done} of 20`} sub={pace ? `plan: ${pace.planned} started by now, ${ts.length} actual. Score bar ${pace.threshold.toFixed(2)}` : "pacing starts with the first session"} /></Stats></Card>
-    <Card title="Account against the S&P 500 fund (SPY)" note="Both start at 100.">{b.curve.length > 1 ? <Lines label="Account value and SPY, indexed to 100" data={b.curve.map(({ t, nav, spy }) => ({ t, nav, spy }))} series={[{ key: "nav", name: "Account", color: "var(--s1)" }, { key: "spy", name: "SPY", color: "var(--s2)" }]} /> : <Empty>The chart appears after the first two market snapshots.</Empty>}</Card>
-    <Card title="Open positions" note={`Limit: ${lim.cap}% of the account in one stock. Positions above ${lim.trim.toFixed(1)}% are trimmed automatically.`}>{b.positions.length ? <Scroll><table><thead><tr><th>Stock</th><th className="n">Shares</th><th className="n">Value</th><th className="n">Share of account</th><th className="n">So far</th><th>Planned sale by</th></tr></thead><tbody>{b.positions.map((p) => { const t = open.find((x) => x.symbol === p.symbol); return <tr key={p.symbol}><td>{t ? <Link href={`/karthik/trades/${t.id}`}>{p.symbol}</Link> : p.symbol}</td><td className="n">{p.qty}</td><td className="n">{usd(p.marketValue)}</td><td className={`n ${p.weight > lim.trim ? "font-semibold text-bad" : ""}`}>{p.weight.toFixed(1)}%</td><td className="n"><Pl v={p.unrealizedPl} /></td><td>{t ? fmtTime(t.plannedExitAt) : "no recorded reason"}</td></tr>; })}</tbody></table></Scroll> : <Empty>No open positions.</Empty>}</Card>
-    <Card title="Today">{act.length ? <ul className="space-y-2">{act.map((t) => <li key={t.id}><Link href={`/karthik/trades/${t.id}`}>{t.symbol}</Link>: {t.status === "closed" ? <>sold, {words(t.exitReason!)}, <Pl v={t.pnlUsd} p={t.pnlPct} /></> : `${t.status === "pending_entry" ? "buying" : "bought"} ${t.qty} shares on ${words(t.eventType)}`}</li>)}</ul> : <Empty>Nothing bought or sold today. A trade without a good reason is worse than no trade.</Empty>}</Card></>;
+  const [b, ts, pace, risk, s, feed, rejected] = await Promise.all([getBook(), getTrades(), getState<{ planned: number; completed: number; started: number; threshold: number }>("pacing"), getRisk(), getSession(), getActivity(), rejectedLastDay()]);
+  const { done, wins, winRate } = score(ts), open = ts.filter((t) => LIVE.includes(t.status)), today = etDate(new Date()), n = done.length, need = Math.max(0, GOAL - n);
+  const spark = await bars(b.positions.map((p) => p.symbol), new Date(Date.now() - 4 * 864e5), new Date(), "1Hour");
+  const marks: ChartMark[] = ts.flatMap((t) => [...(t.entryTime ? [{ t: +t.entryTime, side: "buy" as const, text: t.symbol }] : []), ...(t.exitTime ? [{ t: +t.exitTime, side: "sell" as const, text: t.symbol }] : [])]);
+  const opens = s.nextOpen ? `The market opens at ${clockIst(s.nextOpen)} IST.` : "The market is closed.";
+  const rows = b.positions.map((p) => {
+    const t = open.find((x) => x.symbol === p.symbol), d = t?.entryTime ? Math.max(1, tradingDaysHeld(s.cal, etDate(t.entryTime), today)) : null;
+    const heat = p.weight > risk.cap * 0.95 ? "var(--bad)" : p.weight > risk.cap * 0.75 ? "var(--warn)" : "var(--good)";
+    return { id: p.symbol, cells: {
+      s: <div className="flex items-center justify-between gap-3"><div>{t ? <Link href={`/karthik/trades/${t.id}`} className="num font-semibold hover:underline">{p.symbol}</Link> : <span className="num font-semibold">{p.symbol}</span>}<div className="whitespace-nowrap text-xs text-mute">{p.qty} shares</div>{t?.companyName && t.companyName !== p.symbol && <div className="max-w-40 truncate text-xs text-mute max-[1500px]:md:hidden">{t.companyName}</div>}</div><Sparkline values={(spark[p.symbol] ?? []).map((x) => x.c)} label={`${p.symbol}, last few days`} width={56} /></div>,
+      e: <div className="num"><div>{usd(p.currentPrice)}</div><div className="text-xs text-mute">from {usd(p.avgEntryPrice)}</div></div>,
+      p: <div className="flex flex-col items-end"><Delta usd={p.unrealizedPl} /><span className="num text-xs text-mute">{signedPct((p.currentPrice / p.avgEntryPrice - 1) * 100)}</span></div>,
+      w: <div className="inline-flex flex-col-reverse items-end gap-1.5"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-hover" aria-hidden><span className="bar-x block h-full rounded-full" style={{ width: `${Math.min(100, (p.weight / risk.cap) * 100)}%`, background: heat }} /></span><span className="num">{pct(p.weight)}</span></div>,
+      d: <div className="space-y-1">{d != null && <div className="inline-flex items-center gap-2"><span className="flex gap-1" aria-hidden>{Array.from({ length: risk.maxHold }, (_, i) => <span key={i} className="h-1.5 w-3 rounded-full" style={{ background: i < d ? "var(--soft)" : "var(--hover)" }} />)}</span><span className="whitespace-nowrap text-[13px]">Day {d} of {risk.maxHold}</span></div>}{t ? <div className="whitespace-nowrap text-xs text-mute">sells {whenShort(t.plannedExitAt)} IST</div> : <Badge tone="warn">no recorded reason</Badge>}</div>,
+    } };
+  });
+  return <><h1 className="sr-only">Investment head overview</h1>
+    <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4 min-[1800px]:grid-cols-8">
+      <section className="card col-span-2 p-4 sm:p-5"><div className="glow" aria-hidden /><div className="relative"><div className="eyebrow">Account value</div><div className="hero-num mt-2 text-[40px]"><NumberTicker value={b.equity} format="usd" intro /></div><div className="mt-2 text-[13px] text-mute">{b.at ? `as of ${when(b.at)}` : "starting value, broker not read yet"}</div></div></section>
+      <Kpi label="Today" value={<Delta usd={b.dayPl} />} sub={<Delta pct={dayPct(b)} />} />
+      <Kpi label="Since start" value={<Delta pct={b.ret} />} sub={b.spyRet == null ? "S&P 500: not yet" : `S&P 500 ${signedPct(b.spyRet)}`} />
+      <Kpi label="Cash" value={pct(b.cashPct)} sub={usd(b.cash, 0)} />
+      <Kpi label="Open positions" value={b.positions.length} sub={open.length > b.positions.length ? `${open.length - b.positions.length} order waiting` : `up to ${risk.cap}% each`} />
+      <Kpi label="Win rate" value={winRate == null ? "n/a" : pct(winRate, 0)} sub={n ? `${wins} of ${n} made money` : "no finished trades"} />
+      <section className="card flex items-center justify-between gap-2 p-4 sm:p-5"><div><div className="eyebrow">Completed</div><div className="num mt-2 text-[22px] font-semibold leading-tight">{n}<span className="text-mute">/{GOAL}</span></div><div className="mt-1.5 text-[13px] text-mute">trades</div></div><ProgressRing value={n} max={GOAL} size={52} label={`${n} of ${GOAL} trades completed`} /></section>
+    </div>
+    <div className="stagger mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <Card title="Account against the S&P 500" note="Both start at 100. The S&P 500 is tracked with the SPY fund. Arrows mark buys ▲ and sells ▼.">{b.curve.length > 1 ? <TimeChart ranges height={340} format="index" label={`Account and SPY indexed to 100. Account ${signedPct(b.ret)}${b.spyRet == null ? "" : `, SPY ${signedPct(b.spyRet)}`} since the start.`} marks={marks} lines={[{ key: "nav", name: "Account", color: "var(--accent)", area: true, points: b.curve.map((c) => ({ t: c.t, v: c.nav })) }, { key: "spy", name: "S&P 500", color: "var(--c1)", points: b.curve.map((c) => ({ t: c.t, v: c.spy })) }]} /> : <div className="grid min-h-72 content-center"><EmptyState icon={<LineChart />} title="The chart starts with the first session">{s.open ? "It appears after the first two account snapshots." : opens}</EmptyState></div>}</Card>
+      <Card title="Risk limits" note="From the rules in force now."><RiskLimits r={risk} className="grid gap-5 sm:max-xl:grid-cols-2" /></Card>
+      <div className="grid min-w-0 content-start gap-4">
+        <Card title="Open positions" note={`Anything above ${(risk.cap * 0.95).toFixed(1)}% of the account is trimmed automatically.`}>{rows.length ? <DataTable caption="Open positions" rows={rows} cols={[{ key: "s", label: "Stock" }, { key: "e", label: "Last price", right: true }, { key: "p", label: "So far", right: true }, { key: "w", label: "Weight", right: true }, { key: "d", label: "Holding" }]} />
+          : <EmptyState icon={<Wallet />} title={ts.length ? "Everything is in cash" : "No trades yet"} action={rejected > 0 && <Link className="link" href="/karthik/news#decisions">See why they were rejected</Link>}>{s.open ? "Waiting for news good enough to act on." : opens}{rejected > 0 && ` ${rejected} news events were rejected in the last 24 hours.`}</EmptyState>}</Card>
+        <Card title="Pace to 20 trades"><div className="flex flex-wrap items-center gap-x-8 gap-y-4"><ProgressRing value={n} max={GOAL} size={104} label={`${n} of ${GOAL}`}><span className="num text-xl font-semibold">{n}</span><span className="block text-xs text-mute">of {GOAL}</span></ProgressRing><div className="min-w-0 flex-1 basis-60"><p className="text-lg font-medium">{need === 0 ? "Goal reached." : `${need} more to finish, with ${s.sessionsLeft} ${s.sessionsLeft === 1 ? "session" : "sessions"} left.`}</p><p className="mt-1 text-sm text-mute">{need > 0 && s.sessionsLeft > 0 && `About ${Math.ceil(need / s.sessionsLeft)} a session. `}{open.length} still running. {pace ? `The plan was ${pace.planned} started by now; ${ts.length} were. A buy needs a score of ${pace.threshold.toFixed(2)}.` : "Pacing starts with the first session."} A trade without a good reason is worse than no trade.</p></div></div></Card>
+      </div>
+      <Card title="Live activity" action={s.open ? <Badge tone="good"><span aria-hidden className="dot dot-live !size-1.5 bg-good" />live</Badge> : undefined}>{feed.length ? <Feed items={feed} /> : <EmptyState icon={<Pulse />} title="Nothing has happened yet">{opens}</EmptyState>}</Card>
+    </div></>;
 }

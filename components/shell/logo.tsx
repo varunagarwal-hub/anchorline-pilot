@@ -1,0 +1,3 @@
+export const Glyph = ({ className = "size-8" }: { className?: string }) => <svg viewBox="0 0 32 32" aria-hidden className={className}><g fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="16" cy="7.2" r="2.8" /><path d="M16 10.200v15.500M10.800 14h10.400M5.800 18c.600 4.900 4.800 7.700 10.200 7.700s9.600-2.800 10.200-7.700" /><path d="M3.800 20.600l2-2.900 2.900 2M28.200 20.600l-2-2.900-2.900 2" /></g></svg>;
+export const Wordmark = () => <span className="text-[17px] font-semibold tracking-tight">Anchorline</span>;
+export const Disclaimer = () => <p className="bg-[#191204] px-4 py-1.5 text-center text-xs text-[#f3cf7a]">Paper-trading pilot. Simulated money. Not investment advice.</p>;
