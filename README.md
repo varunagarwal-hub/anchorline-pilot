@@ -95,9 +95,33 @@ Eight kill criteria are written down in [EVAL_PLAN.md](docs/EVAL_PLAN.md). One f
 
 $0 billed: Vercel, Neon, cron-job.org, Gemini and Groq are all on free tiers. The Costs tab shows what the same calls would cost on paid plans, using assumed prices in `lib/pricing.ts`. A daily cap ($2 notional) pauses reading news. It never pauses selling.
 
+## Family allocation
+
+The amounts are illustrative, because the brief does not give them. Unit method: units were issued at $100 on 14 Dec; family value = units × current value per unit.
+
+Current values use $100.00 per unit, the account's value on 15 Dec 2026 before the first trade. The live figures are on [Karthik's Overview](https://anchorline-pilot-tan.vercel.app/karthik).
+
+| Family | Contribution | Units | Share | Current value |
+|---|---:|---:|---:|---:|
+| Krishnan | $12,000 | 120 | 12.0% | $12,000.00 |
+| Gounder | $11,000 | 110 | 11.0% | $11,000.00 |
+| Natarajan | $10,000 | 100 | 10.0% | $10,000.00 |
+| Iyer | $9,500 | 95 | 9.5% | $9,500.00 |
+| Subramaniam | $8,000 | 80 | 8.0% | $8,000.00 |
+| Venkatesh | $7,500 | 75 | 7.5% | $7,500.00 |
+| Menon | $6,500 | 65 | 6.5% | $6,500.00 |
+| Ramaswamy | $6,000 | 60 | 6.0% | $6,000.00 |
+| Chettiar | $5,500 | 55 | 5.5% | $5,500.00 |
+| Sundaram | $5,500 | 55 | 5.5% | $5,500.00 |
+| Balan | $5,000 | 50 | 5.0% | $5,000.00 |
+| Pillai | $5,000 | 50 | 5.0% | $5,000.00 |
+| Naidu | $4,500 | 45 | 4.5% | $4,500.00 |
+| Reddy | $4,000 | 40 | 4.0% | $4,000.00 |
+| **Total** | **$100,000** | **1,000** | **100%** | **$100,000.00** |
+
 ## Assumptions
 
-- **Family split.** The brief gives no split. Contributions are illustrative: 14 families, $100,000 in total, 1,000 units at $100 each.
+- **Family split.** The brief gives no split. Contributions are illustrative: 14 families, $100,000 in total, 1,000 units at $100 each. See [Family allocation](#family-allocation).
 - **Counting holding days.** The purchase day is trading day 1. Weekends and US holidays do not count. "Within three trading days" means sold by 15:45 ET on day 3.
 - **Pacing to 20 trades.** A straight line across the five days. Falling behind lowers the bar by at most 0.10, never below 0.35. It never relaxes a risk rule, so the pilot may end below 20.
 - **Event strengths** (a takeover 0.90, an upgrade 0.50, and so on) are judgement, not measured results.

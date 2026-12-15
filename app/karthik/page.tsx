@@ -1,10 +1,13 @@
 import { Activity as Pulse, LineChart, Wallet } from "lucide-react";
 import Link from "next/link";
 import { TimeChart, type ChartMark } from "@/components/charts/time-chart";
+import { FamilyAllocation } from "@/components/karthik/allocation";
 import { Feed } from "@/components/karthik/feed";
 import { RiskLimits } from "@/components/karthik/risk";
 import { Badge, Card, DataTable, Delta, EmptyState, Kpi, NumberTicker, ProgressRing, Sparkline } from "@/components/ui";
 import { clockIst, pct, signedPct, usd, when, whenShort } from "@/lib/format";
+import { db, families } from "@/lib/db";
+import { NAV_START } from "@/lib/seed-data";
 import { getState } from "@/lib/state";
 import { etDate, tradingDaysHeld } from "@/lib/time";
 import { bars, dayPct, getActivity, getBook, getRisk, getSession, getTrades, GOAL, LIVE, rejectedLastDay, score } from "@/lib/ui-queries";
@@ -12,7 +15,7 @@ export const revalidate = 60;
 export const metadata = { title: "Overview" };
 
 export default async function P() {
-  const [b, ts, pace, risk, s, feed, rejected] = await Promise.all([getBook(), getTrades(), getState<{ planned: number; completed: number; started: number; threshold: number }>("pacing"), getRisk(), getSession(), getActivity(), rejectedLastDay()]);
+  const [b, ts, pace, risk, s, feed, rejected, fams] = await Promise.all([getBook(), getTrades(), getState<{ planned: number; completed: number; started: number; threshold: number }>("pacing"), getRisk(), getSession(), getActivity(), rejectedLastDay(), db().select().from(families)]);
   const { done, wins, winRate } = score(ts), open = ts.filter((t) => LIVE.includes(t.status)), today = etDate(new Date()), n = done.length, need = Math.max(0, GOAL - n);
   const spark = await bars(b.positions.map((p) => p.symbol), new Date(Date.now() - 4 * 864e5), new Date(), "1Hour");
   const marks: ChartMark[] = ts.flatMap((t) => [...(t.entryTime ? [{ t: +t.entryTime, side: "buy" as const, text: t.symbol }] : []), ...(t.exitTime ? [{ t: +t.exitTime, side: "sell" as const, text: t.symbol }] : [])]);
@@ -47,5 +50,6 @@ export default async function P() {
         <Card title="Pace to 20 trades"><div className="flex flex-wrap items-center gap-x-8 gap-y-4"><ProgressRing value={n} max={GOAL} size={104} label={`${n} of ${GOAL}`}><span className="num text-xl font-semibold">{n}</span><span className="block text-xs text-mute">of {GOAL}</span></ProgressRing><div className="min-w-0 flex-1 basis-60"><p className="text-lg font-medium">{need === 0 ? "Goal reached." : `${need} more to finish, with ${s.sessionsLeft} ${s.sessionsLeft === 1 ? "session" : "sessions"} left.`}</p><p className="mt-1 text-sm text-mute">{need > 0 && s.sessionsLeft > 0 && `About ${Math.ceil(need / s.sessionsLeft)} a session. `}{open.length} still running. {pace ? `The plan was ${pace.planned} started by now; ${ts.length} were. A buy needs a score of ${pace.threshold.toFixed(2)}.` : "Pacing starts with the first session."} A trade without a good reason is worse than no trade.</p></div></div></Card>
       </div>
       <Card title="Live activity" action={s.open ? <Badge tone="good"><span aria-hidden className="dot dot-live !size-1.5 bg-good" />live</Badge> : undefined}>{feed.length ? <Feed items={feed} /> : <EmptyState icon={<Pulse />} title="Nothing has happened yet">{opens}</EmptyState>}</Card>
-    </div></>;
+    </div>
+    <div className="mt-4"><FamilyAllocation list={fams} equity={b.equity} at={b.at} unitPrice={NAV_START} /></div></>;
 }
