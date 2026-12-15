@@ -7,8 +7,8 @@ Put each value in `.env.local` next to its name. Never paste keys into chat.
 | Name in `.env.local` | Where to get it |
 |---|---|
 | `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` | Alpaca, with the **Paper** account selected. The key ID starts with `PK`. Use a paper account that still holds exactly $100,000 |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Google AI Studio: a free key, and the exact Flash model ID |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Groq console: a free key, and the exact ID of a Llama-family model |
+| `GEMINI_API_KEY` | Google AI Studio: a free key. The model is already set |
+| `GROQ_API_KEY` | Groq console: a free key. The model is already set to `openai/gpt-oss-120b`, because Groq now keeps its Llama models for enterprise customers |
 | `CRONJOB_API_KEY` | cron-job.org, Settings, API. Or add the entries in `scripts/cron-jobs.md` by hand |
 
 ## For email and the 7:30 PM report
