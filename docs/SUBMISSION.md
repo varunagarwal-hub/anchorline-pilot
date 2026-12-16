@@ -23,12 +23,12 @@ Deadline: 16 December 2026, 11:59 PM IST.
 - [x] Kill criteria pass in suites A, C and E, run twice
 - [x] Components map exported
 - [ ] Alpaca paper keys added; `alpaca-setup.ts --prod` shows multiplier 1 and no shorting
-- [ ] Gemini and Groq keys added; suites B and C-live run against the live URL
-- [ ] cron-job.org entries created; `npm run smoke` all good
-- [ ] First news-driven paper order placed, with a matching row in the Trades tab
+- [x] Gemini and Groq keys added; suites B and C-live run against the live URL
+- [x] cron-job.org entries created; `npm run smoke` all good
+- [x] First news-driven paper order placed, with a matching row in the Trades tab
 - [ ] Gmail added; evening report received
 - [ ] "Max 5% per stock from now" sent from the authorised address: new rules version and reply within 10 minutes
-- [ ] Same message from another address: ignored
+- [x] Same message from another address: ignored
 - [ ] Dashboard numbers match Alpaca
-- [ ] Repository pushed to GitHub
-- [ ] Graders can open the repository
+- [x] Repository pushed to GitHub
+- [x] Graders can open the repository

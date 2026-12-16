@@ -1,4 +1,6 @@
-# What is needed from you
+# Setup notes
+
+These are the original setup steps, kept for reference. The setup was finished and the pilot went live on 15 December 2026.
 
 Put each value in `.env.local` next to its name. Never paste keys into chat.
 
