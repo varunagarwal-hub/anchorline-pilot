@@ -80,7 +80,7 @@ The dashboards open on the graded window and can switch to the full run. The dat
 | Cash | at least 15% after every buy; no borrowing, no shorting |
 | Holding time | planned sale on trading day 2 at 10:30 AM New York time, never later than day 3 |
 | Stop loss / profit target | sized to each stock: 1.5 times its 14-day average daily movement (ATR), between 2.5% and 6%; the target is 5/3 of the stop. About 0.21% of the account is at risk on every trade, so a livelier stock gets fewer shares. If the movement is unknown: -3% / +5%. Held at the broker |
-| One sector | at most 2 stocks and 20% of the account, by SEC industry code. Stocks with no known sector share one place |
+| One sector | at most 2 stocks and 20% of the account, by SEC industry code. A stock with no known sector is a group of its own |
 | Daily loss | down 3% on the day: no more buying |
 | Pace | 10 open positions, 10 new trades a day |
 | Entry hours | 10 minutes after the open until 30 minutes before the close. On 18 Dec and on the last day of the run: until 12:00 ET, and everything sold 15 minutes before the close |

@@ -14,10 +14,10 @@ export type GateInput = {
 };
 export type SectorHolding = { symbol: string; sector: string | null; value: number };
 export type SectorUse = { sector: string; positions: number; pct: number };
-/** Unknown sectors share one bucket, and only one such stock may be held. */
-export const UNKNOWN_SECTOR = "unknown";
+/** A stock whose sector is not known is a group of its own: it never blocks, or is blocked by, another unknown stock. */
+export const sectorGroup = (symbol: string, sector: string | null) => sector ?? `unknown (${symbol})`;
 export function sectorUse(list: SectorHolding[], equity: number): SectorUse[] {
-  return [...Map.groupBy(list, (x) => x.sector ?? UNKNOWN_SECTOR)].map(([sector, v]) => ({ sector, positions: v.length, pct: (v.reduce((s, x) => s + x.value, 0) / equity) * 100 })).sort((a, b) => b.pct - a.pct);
+  return [...Map.groupBy(list, (x) => sectorGroup(x.symbol, x.sector))].map(([sector, v]) => ({ sector, positions: v.length, pct: (v.reduce((s, x) => s + x.value, 0) / equity) * 100 })).sort((a, b) => b.pct - a.pct);
 }
 /** `retry` means the block is temporary: the signal stays queued instead of being rejected. */
 export type GateResult = { ok: true; qty: number; limitPrice: number; notional: number; weightPct: number; plan: StopPlan; size: Size; sector: SectorUse; checks: string[] } | { ok: false; reason: string; retry: boolean; checks: string[] };
@@ -71,7 +71,7 @@ export function riskGate(i: GateInput): GateResult {
   if (weightPct > entryCapPct(r) + 1e-9) return no(`Position would be ${weightPct.toFixed(2)}% of the portfolio, above the ${entryCapPct(r).toFixed(1)}% entry cap`);
   pass(`size ${qty} shares, ${weightPct.toFixed(2)}% of portfolio, $${size.riskUsd.toFixed(0)} at risk with a ${plan.stopPct}% stop`);
   // Three defence stocks bought together were stopped out together on 15 Dec. A position that closes frees its place, so this block is temporary.
-  const name = i.sector ?? UNKNOWN_SECTOR, use = sectorUse(i.sectorHeld ?? [], i.equity).find((x) => x.sector === name) ?? { sector: name, positions: 0, pct: 0 }, most = i.sector ? r.max_positions_per_sector : Math.min(1, r.max_positions_per_sector);
+  const name = sectorGroup(i.symbol, i.sector), use = sectorUse(i.sectorHeld ?? [], i.equity).find((x) => x.sector === name) ?? { sector: name, positions: 0, pct: 0 }, most = i.sector ? r.max_positions_per_sector : Math.min(1, r.max_positions_per_sector);
   const sector = { sector: name, positions: use.positions + 1, pct: use.pct + (notional / i.equity) * 100 }, capped = r.max_positions_per_sector < 20 || r.max_sector_pct < 100;
   if (capped && (sector.positions > most || sector.pct > r.max_sector_pct + 1e-9)) return no(`sector cap: ${words(name)} already has ${use.positions} position${use.positions === 1 ? "" : "s"} / ${use.pct.toFixed(1)}%`, true);
   if (capped) pass(`sector ${words(name)}: ${sector.positions} of ${most} positions, ${sector.pct.toFixed(1)}% of ${r.max_sector_pct}%`);

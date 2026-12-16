@@ -26,10 +26,13 @@ describe("sector cap", () => {
     expect(gate({ sectorHeld: held(2) })).toMatchObject({ ok: false, reason: "sector cap: industrials already has 2 positions / 14.0%" });
   });
   it("also stops at 20% of the account", () => { expect(gate({ sectorHeld: held(1, "industrials", 14_000) })).toMatchObject({ ok: false, reason: "sector cap: industrials already has 1 position / 14.0%" }); });
-  it("ignores other sectors, and gives unknown sectors one shared place", () => {
+  it("ignores other sectors, and treats each unknown stock as its own group", () => {
     expect(gate({ sectorHeld: held(5, "healthcare", 2000) }).ok).toBe(true);
     expect(gate({ sector: null }).ok).toBe(true);
-    expect(gate({ sector: null, sectorHeld: held(1, null) })).toMatchObject({ ok: false, reason: "sector cap: unknown already has 1 position / 7.0%" });
+    expect(gate({ sector: null, sectorHeld: held(4, null) }).ok).toBe(true);
+    expect(gate({ sectorHeld: held(3, null) }).ok).toBe(true); // unknown stocks take no place in a known sector
+    expect(sectorUse(held(2, null), 100_000).map((x) => [x.sector, x.positions])).toEqual([["unknown (H0)", 1], ["unknown (H1)", 1]]);
+    expect(gate({ sector: null, sectorHeld: [{ symbol: "NEW", sector: null, value: 1000 }] })).toMatchObject({ ok: false, reason: "sector cap: unknown (NEW) already has 1 position / 1.0%" });
   });
   it("is off in versions 1 to 4", () => { const r = gate({ sectorHeld: held(5, "industrials", 5000) }, DEFAULT_RULES); expect(r.ok).toBe(true); });
   it("adds up exposure by sector", () => expect(sectorUse([...held(2), ...held(1, "energy", 4000)], 100_000).map((x) => ({ ...x, pct: Math.round(x.pct) }))).toEqual([{ sector: "industrials", positions: 2, pct: 14 }, { sector: "energy", positions: 1, pct: 4 }]));
@@ -80,6 +83,10 @@ describe("in the running system", () => {
     expect((await db().select().from(trades).orderBy(asc(trades.symbol))).map((t) => t.symbol)).toEqual(["SB", "SC", "SD"]);
     const [left] = await db().select().from(signals).where(eq(signals.symbol, "SA")); expect(left.rejectReason).toMatch(/sector cap: industrials already has 2 positions \/ 14\.\d%/);
     await decide(); expect(await db().select().from(trades)).toHaveLength(3); // still blocked on the next run, with the orders now held
+  });
+  it("buys two stocks of unknown sector in one run", async () => {
+    const b = await start(); await add(b, "SA", null, 0.95); await add(b, "SB", null, 0.95); await decide();
+    expect(await db().select().from(trades)).toHaveLength(2);
   });
   it("sizes a lively stock smaller, with a wider stop, and records how", async () => {
     const b = await start(); b.range = 8; await add(b, "SA", "energy", 0.95); await decide(); await manage();
