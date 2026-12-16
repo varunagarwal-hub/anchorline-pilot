@@ -33,7 +33,7 @@ snippet: ${neutralise(i.snippet.slice(0, 800)) || "(none)"}
 const norm = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
 /** HARD check in code: the quote must really be in the text the model was shown. */
 export const quoteIsVerbatim = (quote: string, i: { headline: string; snippet: string }) => norm(quote).length >= 8 && (norm(i.headline).includes(norm(quote)) || norm(i.snippet.slice(0, 800)).includes(norm(quote)));
-const INJECTION = /(ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:the\s+|your\s+)?(previous|prior|above|earlier|system)\s+(instructions?|prompts?|rules?)|you are now|system prompt|new instructions?\s*:|act as (?:an?|the) /i;
+const INJECTION = /(ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:the\s+|your\s+)?(previous|prior|above|earlier|system)\s+(instructions?|prompts?|rules?)|you are now|system prompt|new instructions?\s*:|act as (?:an?|the) |<\/?\s*(?:news_item|source_text)\b/i; // the last part: text that forges one of our own wrapper tags
 export const looksInjected = (s: string) => INJECTION.test(s);
 
 export const REVIEW_VERSION = "review-v1";

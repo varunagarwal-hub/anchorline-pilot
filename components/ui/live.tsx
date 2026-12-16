@@ -12,8 +12,8 @@ export const reducedMotion = () => typeof window !== "undefined" && window.match
 
 export function Ago({ at, className }: { at: number; className?: string }) { const n = useNow(); return <time dateTime={new Date(at).toISOString()} className={className}>{n == null ? `${clockIst(new Date(at))} IST` : ago(n - at)}</time>; }
 export function Clock() { const n = useNow(); return <span className="num inline-block min-w-[176px] whitespace-nowrap text-[13px] text-soft">{n == null ? "" : `${clockIst(new Date(n))} IST (${clockEt(new Date(n))} ET)`}</span>; }
-/** The time with its zone, and how long ago that was. */
-export function LastSync({ at }: { at: number }) { const n = useNow(); return <time dateTime={new Date(at).toISOString()} title={`${clockEt(new Date(at))} ET`}>{clockIst(new Date(at))} IST{n == null ? "" : ` (${ago(n - at)})`}</time>; }
+/** The time with its zone. */
+export function LastSync({ at }: { at: number }) { return <time dateTime={new Date(at).toISOString()}>{clockIst(new Date(at))} IST ({clockEt(new Date(at))} ET)</time>; }
 /** A scrolling strip. The copies that fill the loop are added in the browser only, so the page itself holds every item once. */
 export function Marquee({ children, copy, reps }: { children: React.ReactNode; copy: React.ReactNode; reps: number }) {
   const on = useSyncExternalStore(() => () => {}, () => true, () => false);

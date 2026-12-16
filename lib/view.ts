@@ -9,8 +9,11 @@ export async function book() {
   const b = await getState<StoredBook>("book"), snaps = await db().select().from(equitySnapshots).orderBy(asc(equitySnapshots.at));
   const equity = b?.account.equity ?? snaps.at(-1)?.equity ?? STARTING_CAPITAL, cash = b?.account.cash ?? snaps.at(-1)?.cash ?? STARTING_CAPITAL;
   const withSpy = snaps.filter((s) => s.spyPrice), spy0 = withSpy[0]?.spyPrice, spy1 = withSpy.at(-1)?.spyPrice;
+  const curve = snaps.map((s) => ({ t: +s.at, equity: s.equity, nav: (s.equity / STARTING_CAPITAL) * 100, spy: s.spyPrice && spy0 ? (s.spyPrice / spy0) * 100 : null }));
+  // The chart ends on the same reading as the headline number.
+  if (b && +new Date(b.at) > (curve.at(-1)?.t ?? 0) + 60e3) curve.push({ t: +new Date(b.at), equity, nav: (equity / STARTING_CAPITAL) * 100, spy: curve.findLast((c) => c.spy != null)?.spy ?? null });
   return { live: !!b, at: b ? new Date(b.at) : null, equity, cash, cashPct: (cash / equity) * 100, dayPl: b ? equity - b.account.lastEquity : 0, ret: (equity / STARTING_CAPITAL - 1) * 100, spyRet: spy0 && spy1 ? (spy1 / spy0 - 1) * 100 : null, positions: (b?.positions ?? []).map((p) => ({ ...p, weight: (p.marketValue / equity) * 100 })),
-    curve: snaps.map((s) => ({ t: +s.at, equity: s.equity, nav: (s.equity / STARTING_CAPITAL) * 100, spy: s.spyPrice && spy0 ? (s.spyPrice / spy0) * 100 : null })) };
+curve };
 }
 /** The limits in force right now, so the pages follow rule emails. */
 export const limits = async () => { const p = (await currentRules()).params; return { cap: p.max_position_pct, trim: p.max_position_pct * 0.95, cash: p.min_cash_pct }; };

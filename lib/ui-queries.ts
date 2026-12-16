@@ -80,10 +80,10 @@ export async function getActivity(limit = 12): Promise<Activity[]> {
 }
 export async function rejectedLastDay() { const [r] = await db().select({ n: sql<number>`count(*)::int` }).from(signals).where(and(eq(signals.decision, "rejected"), gte(sql`coalesce(${signals.decidedAt}, ${signals.createdAt})`, new Date(Date.now() - 864e5)))); return r.n; }
 
-/** The result of the last finished or running session, from the saved closing values. Right at any hour, unlike the broker's "today". */
-export function lastSession(curve: { t: number; equity: number }[]): { usd: number; pct: number } {
-  const days = [...Map.groupBy(curve, (c) => etDate(new Date(c.t))).values()].map((v) => v.at(-1)!.equity), now = days.at(-1) ?? STARTING_CAPITAL, was = days.at(-2) ?? STARTING_CAPITAL;
-  return { usd: now - was, pct: (now / was - 1) * 100 };
+/** The result of the last session that has opened: today's account value against the last one saved before that open. Right at any hour, unlike the broker's "today". */
+export function lastSession(curve: { t: number; equity: number }[], equity: number, cal: TradingDay[], now = Date.now()): { usd: number; pct: number } {
+  const open = cal.map((d) => +etToUtc(d.date, d.open)).filter((t) => t <= now).at(-1) ?? 0, was = curve.findLast((c) => c.t < open)?.equity ?? STARTING_CAPITAL;
+  return { usd: equity - was, pct: (equity / was - 1) * 100 };
 }
 /** Everything the risk panel needs, measured the same way the trading code measures it. */
 export async function getRisk() {
@@ -92,7 +92,7 @@ export async function getRisk() {
   const sectors = new Map((b.positions.length ? await db().select({ s: assetCache.symbol, x: assetCache.sector }).from(assetCache).where(inArray(assetCache.symbol, b.positions.map((x) => x.symbol))) : []).map((a) => [a.s, a.x]));
   const top = sectorUse(b.positions.map((x) => ({ symbol: x.symbol, sector: sectors.get(x.symbol) ?? null, value: x.marketValue })), b.equity)[0];
   const held = ts.filter((t) => ["open", "closing"].includes(t.status) && t.entryTime).map((t) => tradingDaysHeld(s.cal, etDate(t.entryTime!), day));
-  return { largest: Math.max(0, ...b.positions.map((x) => x.weight)), cap: p.max_position_pct, cash: b.cashPct, minCash: p.min_cash_pct, sector: top?.pct ?? 0, sectorName: top ? words(top.sector) : null, sectorCount: top?.positions ?? 0, maxSector: p.max_sector_pct, perSector: p.max_positions_per_sector, open: s.open, loss: Math.max(0, s.open ? (1 - b.equity / last) * 100 : -lastSession(b.curve).pct), breaker: p.daily_loss_circuit_breaker_pct, orders: n, brake: p.max_orders_per_hour, held: Math.max(0, ...held), maxHold: p.max_hold_trading_days };
+  return { largest: Math.max(0, ...b.positions.map((x) => x.weight)), cap: p.max_position_pct, cash: b.cashPct, minCash: p.min_cash_pct, sector: top?.pct ?? 0, sectorName: top ? words(top.sector) : null, sectorCount: top?.positions ?? 0, maxSector: p.max_sector_pct, perSector: p.max_positions_per_sector, open: s.open, loss: Math.max(0, s.open ? (1 - b.equity / last) * 100 : -lastSession(b.curve, b.equity, s.cal).pct), breaker: p.daily_loss_circuit_breaker_pct, orders: n, brake: p.max_orders_per_hour, held: Math.max(0, ...held), maxHold: p.max_hold_trading_days };
 }
 export const dayPct = (b: Awaited<ReturnType<typeof book>>) => (b.equity - b.dayPl ? (b.dayPl / (b.equity - b.dayPl)) * 100 : 0);
 export function score(ts: Trade[]) {

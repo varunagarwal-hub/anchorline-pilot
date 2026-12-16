@@ -34,7 +34,7 @@ export default async function P() {
       d: <div className="space-y-1">{d != null && <div className="inline-flex items-center gap-2"><span className="flex gap-1" aria-hidden>{Array.from({ length: risk.maxHold }, (_, i) => <span key={i} className="h-1.5 w-3 rounded-full" style={{ background: i < d ? "var(--soft)" : "var(--hover)" }} />)}</span><span className="whitespace-nowrap text-[13px]">Day {d} of {risk.maxHold}</span></div>}{t ? <div className="whitespace-nowrap text-xs text-mute">sells {whenShort(t.plannedExitAt)} IST</div> : <Badge tone="warn">no recorded reason</Badge>}</div>,
     } };
   });
-  const last = lastSession(b.curve);
+  const last = lastSession(b.curve, b.equity, s.cal);
   const kpis = (v: View, period: "graded" | "full") => { const k = score(v.ts), n = k.done.length; return (
     <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-4 min-[1800px]:grid-cols-8">
       <section className="card col-span-2 p-4 sm:p-5"><div className="glow" aria-hidden /><div className="relative"><div className="eyebrow">Account value</div><div className="hero-num mt-2 text-[40px]"><NumberTicker value={v.b.equity} format="usd" /></div><div className="mt-2 text-[13px] text-mute">{v.b.at ? `${v.closed ? "at the end of the graded window" : "as of"} ${when(v.b.at)}` : "starting value, broker not read yet"}</div></div></section>

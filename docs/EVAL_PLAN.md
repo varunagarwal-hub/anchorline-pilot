@@ -48,6 +48,7 @@ Every case has an ID, a fixed input, an expected behaviour, a binary assertion, 
 - Suite R: `evals/review_cases.json`
 - Suite E: `evals/suite-e.ts`
 - Dates, timing, order names, attachments, summaries, schedule: `tests/follow-up.test.ts`, `tests/schedule.test.ts`
+- Sector cap, stops sized to the stock, contract-wording guard, report explanations: `tests/rules-v5.test.ts`
 
 ## 5. Harness hygiene
 

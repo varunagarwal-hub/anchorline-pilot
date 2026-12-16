@@ -11,7 +11,7 @@ type Fmt = "index" | "usd" | "usd0" | "weight";
 const F: Record<Fmt, (n: number) => string> = { index: (n) => num(n, 2), usd: (n) => usd(n), usd0: (n) => usd(n, 0), weight: (n) => num(n, 2) };
 const OFF = 19800; // India is UTC+5:30 all year. The chart draws UTC, so times are shifted before they go in.
 const ist = (sec: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(sec * 1e3);
-const full = (sec: number) => `${ist(sec, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })} IST`;
+const full = (sec: number) => `${ist(sec, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).replace(/[ap]m/, (x) => x.toUpperCase())} IST`;
 const etDay = (t: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
 
 /** Time chart with a crosshair readout, optional buy and sell marks, price levels and range tabs. Drawn by TradingView Lightweight Charts (Apache-2.0). */

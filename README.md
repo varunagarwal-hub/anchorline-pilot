@@ -40,13 +40,13 @@ One Next.js app. No queue server and no long-running process: each job wakes up,
 
 | Job | When | What it does |
 |---|---|---|
-| ingest | every 10 min | collect news, drop duplicates, group stories about the same event |
-| classify | every 5 min | ask the model what happened; check the answer in code |
+| ingest | every 10 min from 7:00 AM New York time to the close; every 30 min otherwise | collect news, drop duplicates, group stories about the same event |
+| classify | every 5 min in market hours, every 10 min before the open, every 30 min otherwise | ask the model what happened; check the answer in code |
 | decide | every 10 min in market hours | score, run the risk gate, place orders |
-| manage | every 5 min in market hours | sell, trim, re-arm stops, match our records to the broker |
-| inbox | every 7 to 8 min | read Karthik's email, change rules, reply |
+| manage | every 5 min in market hours, once after the close | sell, trim, re-arm stops, match our records to the broker |
+| inbox | every 7 to 8 min in US hours, every 15 min otherwise | read Karthik's email, change rules, reply |
 | report | every 15 min | sends the evening report once each trading day, at 19:30 IST unless Karthik picks another time, plus the two summaries |
-| snapshot | every 15 min in market hours | account value, SPY, family unit value |
+| snapshot | every 15 min in market hours, hourly otherwise | account value, SPY, family unit value |
 | learn | hourly | update trust in sources; run the judge |
 
 ## How a decision is made
@@ -54,7 +54,7 @@ One Next.js app. No queue server and no long-running process: each job wakes up,
 **The model never makes the trading decision.** It answers one narrow question: what happened, is it good or bad for this stock, and which exact words say so. Code does the rest.
 
 1. **Collect.** Only stories with an explicit ticker count. Funds, illiquid stocks and shares under $5 are dropped.
-2. **Read.** Gemini returns structured JSON. Code rejects it unless the evidence quote appears word for word in the text the model was shown.
+2. **Read.** Gemini returns structured JSON. Code rejects it unless the evidence quote appears word for word in the text the model was shown. A memorandum of understanding, a letter of intent, a partnership or an exercised option can never count as a contract win: code corrects the event type from the words themselves.
 3. **Score.** `confidence × event strength × source trust × event trust × freshness × corroboration × chase penalty × language`. A story that is not in English loses 10%. A stock already up 15% since the news is rejected; up 8% halves the score.
 4. **Queue.** The best and freshest news is considered first. News that is too old is dropped before it can take a place.
 5. **Bar.** The score must reach 0.45. Below 0.50, a model from another company first reads the headline and the story. It can stop the trade, never start one. If it cannot be reached, the trade waits.
@@ -79,7 +79,8 @@ The dashboards open on the graded window and can switch to the full run. The dat
 | Most in one stock | 10%. Buys aim for 7% and are refused above 9%. Above 9.5% is trimmed to 8% |
 | Cash | at least 15% after every buy; no borrowing, no shorting |
 | Holding time | planned sale on trading day 2 at 10:30 AM New York time, never later than day 3 |
-| Stop loss / profit target | -3% / +5%, held at the broker |
+| Stop loss / profit target | sized to each stock: 1.5 times its 14-day average daily movement (ATR), between 2.5% and 6%; the target is 5/3 of the stop. About 0.21% of the account is at risk on every trade, so a livelier stock gets fewer shares. If the movement is unknown: -3% / +5%. Held at the broker |
+| One sector | at most 2 stocks and 20% of the account, by SEC industry code. Stocks with no known sector share one place |
 | Daily loss | down 3% on the day: no more buying |
 | Pace | 10 open positions, 10 new trades a day |
 | Entry hours | 10 minutes after the open until 30 minutes before the close. On 18 Dec and on the last day of the run: until 12:00 ET, and everything sold 15 minutes before the close |
@@ -91,7 +92,7 @@ Selling needs no model at all. If Gemini and Groq are both down, stops, targets,
 
 ## The learning loop
 
-Each source and each event type has a trust weight between 0.25 and 1.00. When a trade closes, it counts as a win if it beat SPY over the same hours and a loss if it did not. That updates a Beta distribution, which sets the weight, which multiplies the next score. A source that keeps losing is gradually ignored. The News tab shows every step.
+Each source and each event type has a trust weight between 0.25 and 1.00. When a trade closes, it counts as a win if it beat SPY over the same hours and a loss if it did not. That updates a Beta distribution, which sets the weight, which multiplies the next score. Credit goes to the feed where the story was found, not to the website the link opens. A source that keeps losing is gradually ignored. The News tab shows every step.
 
 ## Email
 
@@ -168,9 +169,10 @@ Every family page is public in this pilot, so anyone reviewing it can open them 
 - GlobeNewswire refuses requests from the live site (HTTP 403), so its feed adds nothing. PR Newswire, Business Wire, SEC filings and Benzinga still cover company announcements, but a release carried only by GlobeNewswire can be missed.
 - News is polled every 10 minutes. Fast traders react in seconds, so part of the move is usually gone.
 - A few days and about 20 trades cannot show that the strategy makes money.
-- Most Suite B cases are constructed. Ten use real headlines.
+- Most Suite B cases are constructed. Sixteen use real headlines.
+- The sector cap and the stops sized to each stock (rules version 5) began on 16 December, after the first five trades all hit a 3% stop. They are reasoned from that one day, not tested on past data.
 - The backtest has not been run.
-- Free plans have limits. The Costs tab compares use so far with each one, up to the end of the run. Neon's monthly compute hours are the tightest, so after 18 December jobs outside US hours run less often.
+- Free plans have limits. The Costs tab compares use so far with each one, up to the end of the run. Neon's monthly compute hours and Vercel's processor time (4 hours in 30 days, shared with every other project in the same Vercel account) are the tightest, so jobs outside US hours run less often.
 
 ## Five questions before you ship
 

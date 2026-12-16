@@ -21,6 +21,10 @@ npx tsx scripts/set-window.ts --prod                        # show the run dates
 npx tsx scripts/set-window.ts --prod --run-end 2027-01-08   # change the last day
 npx tsx scripts/operator-exit.ts --prod                     # show what the 10:30 change would move
 npx tsx scripts/operator-exit.ts --prod --apply             # make it, as a recorded rules version
+npx tsx scripts/operator-v5.ts --prod --apply               # sector cap and stops sized to each stock (without --apply: show only)
+npx tsx scripts/fill-sectors.ts --prod                      # look up missing sectors
+npx tsx scripts/rejudge.ts --prod                           # ask the judge again; opinions only
+npx tsx scripts/cron-setup.ts                               # make cron-job.org match lib/schedule.ts
 ```
 
 ## Go back to the app from before 16 December
@@ -32,6 +36,8 @@ The older app cannot read the new rules and would stop, so the order matters. On
 3. Check `/api/health`.
 
 After the new app has bought something, fix forward instead: the older app does not recognise the new order names.
+
+To return to one fixed stop for every new trade without a rollback, Karthik emails "use a fixed 3% stop".
 
 ## Run a job again
 
