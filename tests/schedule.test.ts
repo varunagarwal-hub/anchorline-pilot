@@ -43,3 +43,11 @@ describe("the 10:30 change on trades already held", () => {
     vi.useRealTimers();
   });
 });
+
+it("a stop that fills just before the close is recorded by a run after it", async () => {
+  await testDb(); captureMail(); let px = 50; const b = new SimBroker((s) => (s === "SPY" ? 600 : px)); setBroker(b); b.advance(at("2026-12-15", "10:00"));
+  await addSignal("SA", new Date(+b.now - 6e5)); await decide(); await manage();
+  b.advance(at("2026-12-15", "15:56")); await manage(); px = 48; b.advance(at("2026-12-15", "15:59")); const sent = b.submits.length;
+  b.advance(at("2026-12-15", "16:01")); await manage();
+  expect((await db().select().from(trades))[0]).toMatchObject({ status: "closed", exitReason: "stop_loss" }); expect(b.submits).toHaveLength(sent);
+});

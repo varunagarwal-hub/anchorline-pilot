@@ -2,7 +2,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { env } from "./env";
 import { ET } from "./time";
 /** Scheduled calls on a weekday, from scripts/cron-schedule.ts. A test keeps the two in step. */
-export const CRON_RUNS = 902;
+export const CRON_RUNS = 914;
 const SLEEPY = new Set(["ingest", "classify", "inbox", "learn", "report"]);
 /**
  * After the graded week, outside US hours, jobs only run in the first five minutes of each quarter hour. The database then sleeps in between, which keeps it inside
