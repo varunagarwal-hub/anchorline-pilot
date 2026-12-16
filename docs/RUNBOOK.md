@@ -22,6 +22,7 @@ npx tsx scripts/set-window.ts --prod --run-end 2027-01-08   # change the last da
 npx tsx scripts/operator-exit.ts --prod                     # show what the 10:30 change would move
 npx tsx scripts/operator-exit.ts --prod --apply             # make it, as a recorded rules version
 npx tsx scripts/operator-v5.ts --prod --apply               # sector cap and stops sized to each stock (without --apply: show only)
+npx tsx scripts/operator-v6.ts --prod --apply               # more, smaller positions: 14 open, 14 a day, 6% each
 npx tsx scripts/fill-sectors.ts --prod                      # look up missing sectors
 npx tsx scripts/rejudge.ts --prod                           # ask the judge again; opinions only
 npx tsx scripts/cron-setup.ts                               # make cron-job.org match lib/schedule.ts

@@ -8,6 +8,7 @@ import { callLLM } from "../llm";
 import { market } from "../market";
 import { healthIssues } from "../health";
 import { correctionFor, quietFacts, quietText, type QuietSignal } from "../quiet";
+import { outlook } from "../outlook";
 import { currentRules, isPaused } from "../rules";
 import { STARTING_CAPITAL } from "../seed-data";
 import { getState, killSwitch } from "../state";
@@ -59,7 +60,7 @@ export async function buildFacts(d: string, timingNote = "") {
     closed: closed.map((t) => ({ symbol: t.symbol, qty: t.qty, entry: r2(t.entryPrice!), exit: r2(t.exitPrice!), pnl_usd: r2(t.pnlUsd!), pnl_pct: r2(t.pnlPct!), why_sold: words(t.exitReason!) })),
     open_positions: open.map((t) => { const p = positions.find((x) => x.symbol === t.symbol); return { symbol: t.symbol, qty: t.remainingQty, days_held: t.entryTime ? tradingDaysHeld(m.cal, etDate(t.entryTime), d) : 0, sell_by: fmtTime(t.plannedExitAt), unrealised_pl_usd: r2(p?.unrealizedPl ?? 0) }; }),
     news_scanned: scan.n, signals_assessed: scored.n, signals_scored: sig.filter((s) => s.score != null && (s.decidedAt ?? s.createdAt) >= since).length, top_rejected: top.map((s) => ({ symbol: s.symbol, event: words(s.eventType), score: r2(s.score!), why_not: s.rejectReason ?? "" })),
-    plain_changes: [...told.map((x) => x.text), ...(learned ? [learned] : [])], rule_changes: changes.map((c) => c.diffSummary).filter((x) => !told.some((t) => t.summary === x)), trades_completed: pace.completed, trades_target: pace.goal, trades_planned_by_now: pace.planned,
+    plain_changes: [...told.map((x) => x.text), ...(learned ? [learned] : [])], rule_changes: changes.map((c) => c.diffSummary).filter((x) => !told.some((t) => t.summary === x)), trades_completed: pace.completed, trades_target: pace.goal, trades_planned_by_now: pace.planned, goal_outlook: outlook(await db().select({ status: trades.status, createdAt: trades.createdAt, plannedExitAt: trades.plannedExitAt }).from(trades), m.cal, w, rules.params, m.now, pace.goal).forecast,
     running_cost_yesterday_usd: Math.round(cost.c * 1e4) / 1e4, model_calls_yesterday: cost.n, health_issues: await healthIssues(), dashboard: `${appUrl()}/karthik`,
     quiet: opened.length ? null : quietFacts({ ...ctx, since, newsScanned: scan.n, kill, breakerDay: breaker?.day ?? null, pausedAt: (t) => pausedAt.get(+t) ?? isPaused(rules.params, t), unfilled: unfilled.map((x) => x.s) }),
     correction: correctionFor(last?.at ? { at: last.at, body: last.body } : undefined, ctx),
@@ -78,12 +79,12 @@ export function numbersCheck(prose: string, facts: unknown): { ok: boolean; unkn
 const quiet = (f: Facts) => f.quiet ? quietText(f.quiet) : "";
 /** The counts behind a quiet day, and whether anything was holding purchases back. */
 const quietLine = (f: Facts) => f.quiet ? `${f.news_scanned} news items were read, ${f.signals_assessed} were assessed and ${f.signals_scored ?? 0} got a score. ${f.quiet.hold ? `Purchases were held back: ${f.quiet.hold}.` : "No loss limit, pause or kill switch was holding purchases back."}` : "";
-const goalText = (f: Facts) => f.phase === "extended" ? `${f.trades_completed} of ${f.trades_target} in the graded week, which has ended` : `${f.trades_completed} of ${f.trades_target} (plan by now: ${f.trades_planned_by_now})`;
+const goalText = (f: Facts) => f.phase === "extended" ? `${f.trades_completed} of ${f.trades_target} in the graded week, which has ended` : `${f.trades_completed} of ${f.trades_target} so far (plan by now: ${f.trades_planned_by_now}).${f.goal_outlook ? ` ${f.goal_outlook}` : ""}`.replace(/\.$/, "");
 export function templateProse(f: Facts) {
   const s = [`The account stands at ${usd(f.equity)}, ${pct(f.since_start_pl_pct)} since the start${f.spy_since_start_pct == null ? "" : ` against ${pct(f.spy_since_start_pct)} for the S&P 500 fund SPY`}.`];
   if (f.opened.length || f.closed.length) s.push(`Since the last report the system opened ${f.opened.length} and closed ${f.closed.length} positions.`);
   s.push(f.opened.length ? "Each purchase came from a specific news event, linked below." : quiet(f));
-  if (f.phase !== "extended") s.push(`${f.trades_completed} of ${f.trades_target} target trades are complete.`);
+  if (f.phase !== "extended") s.push(`${f.trades_completed} of ${f.trades_target} target trades are complete.${f.goal_outlook ? ` ${f.goal_outlook}` : ""}`);
   return s.join(" ");
 }
 async function prose(f: Facts): Promise<{ text: string; by: string }> {

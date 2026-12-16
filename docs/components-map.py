@@ -19,7 +19,7 @@ BOXES = [
     ("I", 2, "code", "2", ["New stories and 8-K", "filings from 5 feeds"]),
     ("T", 3, "person", None, ["Emails a rule change", "in plain words"]),
     ("OB", 3, "gate", None, ["HUMAN GATE: can stop", "all buying at any time"]),
-    ("CA", 4, "code", None, ["Rules v5: 10% a stock,", "2 stocks a sector,", "15% cash kept"]),
+    ("CA", 4, "code", None, ["Rules v6: 10% a stock,", "2 stocks a sector,", "15% cash kept"]),
     ("CB", 4, "person", None, ["Memory: trust in each", "source and event,", "0.25 to 1.00"]),
     ("PA", 5, "code", "3", ["Drops duplicates, funds", "and thinly traded stocks"]),
     ("AA", 6, "ai", None, ["Email reader: turns it", "into a proposed rule"]),
@@ -102,7 +102,7 @@ def lines(x, y, ls, size, fill, weight=500):
 o.append(f'<rect width="{W}" height="{H}" fill="#F7F5F0"/>')
 text(20, 52, "Anchorline Capital news-driven paper-trading agent: Components Map", 32, "#1F2633", 700, "start")
 text(20, 86, "AI reads and writes, rules decide, and Karthik only steps in to change the rules or stop the buying.", 18, "#5A5A55", 400, "start")
-text(20, 111, "Paper money only. Matches the live system on 16 December 2026, rules version 5. Follow the numbers 1 to 14.", 14, "#7A776F", 400, "start")
+text(20, 111, "Paper money only. Matches the live system on 16 December 2026, rules version 6. Follow the numbers 1 to 14.", 14, "#7A776F", 400, "start")
 GB = TOP + HEAD + RH * 12
 for i in range(12):
     if i % 2: o.append(f'<rect x="20" y="{TOP + HEAD + RH * i}" width="2240" height="{RH}" fill="#F1EEE6"/>')
