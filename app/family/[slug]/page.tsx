@@ -7,7 +7,7 @@ import { clockIst, pct, signedPct, usd, when, whenShort } from "@/lib/format";
 import { FAMILIES, TOTAL_UNITS } from "@/lib/seed-data";
 import { getBook, getSession, getTrades } from "@/lib/ui-queries";
 import { plainEvent, plainExit } from "@/lib/view";
-export const revalidate = 60;
+export const revalidate = 300;
 export const generateStaticParams = () => FAMILIES.map(([slug]) => ({ slug }));
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) { const { slug } = await params; return { title: FAMILIES.find(([s]) => s === slug)?.[1] ?? "Family" }; }
 

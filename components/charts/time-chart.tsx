@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { num, signedPct, usd } from "@/lib/format";
 
 export type Line = { key: string; name: string; color: string; area?: boolean; dashed?: boolean; step?: boolean; points: { t: number; v: number | null }[] };
-export type ChartMark = { t: number; side: "buy" | "sell"; text: string };
+export type ChartMark = { t: number; side: "buy" | "sell"; text: string; /** shown next to the matching row under "Show the numbers" */ note?: string };
 export type Level = { v: number; label: string; color: string };
 type Fmt = "index" | "usd" | "usd0" | "weight";
 const F: Record<Fmt, (n: number) => string> = { index: (n) => num(n, 2), usd: (n) => usd(n), usd0: (n) => usd(n, 0), weight: (n) => num(n, 2) };
@@ -15,7 +15,7 @@ const full = (sec: number) => `${ist(sec, { day: "numeric", month: "short", hour
 const etDay = (t: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
 
 /** Time chart with a crosshair readout, optional buy and sell marks, price levels and range tabs. Drawn by TradingView Lightweight Charts (Apache-2.0). */
-export function TimeChart({ lines, marks = [], levels = [], height = 320, format, label, ranges, min, max }: { lines: Line[]; marks?: ChartMark[]; levels?: Level[]; height?: number; format: Fmt; label: string; ranges?: boolean; min?: number; max?: number }) {
+export function TimeChart({ lines, marks = [], levels = [], height = 320, format, label, ranges, min, max, closed }: { /** The market is closed: say when the last point was taken. */ closed?: boolean;  lines: Line[]; marks?: ChartMark[]; levels?: Level[]; height?: number; format: Fmt; label: string; ranges?: boolean; min?: number; max?: number }) {
   const box = useRef<HTMLDivElement>(null), api = useRef<{ chart: IChartApi; s: ISeriesApi<"Line" | "Area">[] } | null>(null);
   const [range, setRange] = useState("pilot"), [hover, setHover] = useState<{ t: number; v: (number | null)[] } | null>(null), [ready, setReady] = useState(false);
   const days = useMemo(() => [...new Set(lines.flatMap((l) => l.points.map((p) => etDay(p.t))))].sort(), [lines]);
@@ -51,12 +51,13 @@ export function TimeChart({ lines, marks = [], levels = [], height = 320, format
     return () => { dead = true; off(); };
   }, [sig, format, min, max]);
   const lastOf = (l: Line) => l.points.findLast((p) => p.v != null)?.v ?? null, rows = shown[0]?.points ?? [];
+  const noteAt = new Map<number, string>(); for (const m of marks) if (m.note && rows.length) { const t = rows.reduce((a, b) => (Math.abs(b.t - m.t) < Math.abs(a.t - m.t) ? b : a)).t; noteAt.set(t, [noteAt.get(t), m.note].filter(Boolean).join(", ")); }
   return <figure>
     <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-5 gap-y-2">
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">{shown.map((l, i) => { const x = hover ? hover.v[i] : lastOf(l); return <li key={l.key} className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 rounded" style={{ background: l.color }} /><span className="text-soft">{l.name}</span><span className="num min-w-14 font-medium">{x == null ? "n/a" : F[format](x)}</span>{format === "index" && x != null && <span className="num text-mute">{signedPct(x - 100)}</span>}</li>; })}{hover && <li className="text-mute">{full(hover.t)}</li>}</ul>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">{shown.map((l, i) => { const x = hover ? hover.v[i] : lastOf(l); return <li key={l.key} className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 rounded" style={{ background: l.color }} /><span className="text-soft">{l.name}</span><span className="num min-w-14 font-medium">{x == null ? "n/a" : F[format](x)}</span>{format === "index" && x != null && <span className="num text-mute">{signedPct(x - 100)}</span>}</li>; })}{hover ? <li className="text-mute">{full(hover.t)}</li> : closed && rows.length > 0 && <li className="text-mute">Last snapshot: {full(Math.floor(rows.at(-1)!.t / 1e3) + OFF)} (market closed)</li>}</ul>
       {ranges && <ToggleGroup.Root type="single" value={range} onValueChange={(v) => v && setRange(v)} aria-label="Chart range" className="flex gap-1">{[["1d", "1D"], ["3d", "3D"], ["pilot", "Pilot"]].map(([v, n]) => <ToggleGroup.Item key={v} value={v} className="chip !min-h-8 !px-3">{n}</ToggleGroup.Item>)}</ToggleGroup.Root>}
     </div>
     <div className="relative overflow-hidden" style={{ height }}><div ref={box} role="group" aria-label={label} className="absolute inset-0" />{ready ? <div aria-hidden className="curtain pointer-events-none absolute inset-0 z-[3] bg-surface" /> : <div aria-hidden className="skel absolute inset-0" />}</div>
-    {rows.length > 0 && <details className="mt-2 text-[13px] text-mute"><summary className="w-fit cursor-pointer hover:text-ink">Show the numbers</summary><div className="scroll-slim mt-2 max-h-64 overflow-auto"><table className="w-full text-left"><thead><tr><th className="py-1 pr-4 font-medium">Time</th>{shown.map((l) => <th key={l.key} className="py-1 pr-4 font-medium">{l.name}</th>)}</tr></thead><tbody className="num">{rows.slice(-120).reverse().map((p) => <tr key={p.t}><td className="whitespace-nowrap py-1 pr-4">{full(Math.floor(p.t / 1e3) + OFF)}</td>{shown.map((l) => { const x = l.points.find((q) => q.t === p.t)?.v; return <td key={l.key} className="py-1 pr-4">{x == null ? "n/a" : F[format](x)}</td>; })}</tr>)}</tbody></table></div></details>}
+    {rows.length > 0 && <details className="mt-2 text-[13px] text-mute"><summary className="w-fit cursor-pointer hover:text-ink">Show the numbers</summary><div className="scroll-slim mt-2 max-h-64 overflow-auto"><table className="w-full text-left"><thead><tr><th className="py-1 pr-4 font-medium">Time</th>{shown.map((l) => <th key={l.key} className="py-1 pr-4 font-medium">{l.name}</th>)}{noteAt.size > 0 && <th><span className="sr-only">What happened</span></th>}</tr></thead><tbody className="num">{(noteAt.size ? rows : rows.slice(-120)).toReversed().map((p) => <tr key={p.t} className={noteAt.has(p.t) ? "bg-accent-dim text-ink" : undefined}><td className="whitespace-nowrap py-1 pr-4">{full(Math.floor(p.t / 1e3) + OFF)}</td>{shown.map((l) => { const x = l.points.find((q) => q.t === p.t)?.v; return <td key={l.key} className="py-1 pr-4">{x == null ? "n/a" : F[format](x)}</td>; })}{noteAt.size > 0 && <td className="whitespace-nowrap py-1 pr-4 font-sans">{noteAt.has(p.t) && `◄ ${noteAt.get(p.t)}`}</td>}</tr>)}</tbody></table></div></details>}
   </figure>;
 }

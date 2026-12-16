@@ -7,7 +7,7 @@ import { MarketPill, PhasePill } from "@/components/shell/shell";
 import { Delta, NumberTicker, StatusPill } from "@/components/ui";
 import { clockIst, signedPct, when } from "@/lib/format";
 import { getBook, getFamilies, getHealth, getSession, getView, GOAL, score } from "@/lib/ui-queries";
-export const revalidate = 60;
+export const revalidate = 300;
 const STEPS: [React.ReactNode, string, string][] = [[<Newspaper key="i" />, "News", "Company filings, press releases and Benzinga, every few minutes."], [<Bot key="i" />, "AI reads", "It names the event and must quote the story word for word."], [<Gauge key="i" />, "Score", "Code multiplies confidence, event type, source trust and freshness."], [<ShieldCheck key="i" />, "Risk gate", "Every limit is checked. One failure and there is no trade."], [<Send key="i" />, "Order", "A paper order goes out with a stop and a target attached."], [<LogOut key="i" />, "Exit", "Target, stop, bad news or the third day, whichever is first."], [<GraduationCap key="i" />, "Learn", "The result raises or lowers trust in that source."]];
 const K = ({ label, value, sub }: { label: string; value: React.ReactNode; sub: React.ReactNode }) => <div className="min-w-0 border-l border-line-strong pl-5"><dt className="text-sm text-mute">{label}</dt><dd className="hero-num mt-2 text-[34px] sm:text-[40px]">{value}</dd><dd className="mt-2 text-[13px] text-mute">{sub}</dd></div>;
 

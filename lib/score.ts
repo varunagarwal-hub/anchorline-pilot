@@ -3,7 +3,7 @@ import type { EventType } from "./rules";
 /** Base rate: how reliably each event type has moved prices upward, historically. */
 export const EVENT_PRIOR: Record<EventType, number> = {
   mna_target: 0.9, fda_approval: 0.85, guidance_raise: 0.8, earnings_beat: 0.7, major_contract_win: 0.65, buyback_dividend_increase: 0.55,
-  legal_regulatory_positive: 0.55, analyst_upgrade: 0.5, partnership: 0.4, product_launch: 0.35, mna_acquirer: 0.3, macro: 0.2, other: 0.2,
+  legal_regulatory_positive: 0.55, analyst_upgrade: 0.5, partnership: 0.4, product_launch: 0.35, nonbinding_agreement: 0.25, mna_acquirer: 0.3, macro: 0.2, other: 0.2,
   earnings_miss: 0.2, guidance_cut: 0.2, fda_rejection: 0.2, contract_loss: 0.2, analyst_downgrade: 0.2, equity_offering_dilution: 0.2, exec_departure: 0.2, legal_regulatory_negative: 0.2,
 };
 export const HARD_SCORE_FLOOR = 0.35;

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, emailsOut, equitySnapshots, jobRuns, llmCalls, newsItems, signals, sourceStats, trades } from "../db";
+import { db, emailsOut, equitySnapshots, jobRuns, llmCalls, newsItems, rulesVersions, signals, sourceStats, sourceStatsHistory, trades } from "../db";
+import { explainLearning, explainVersions } from "../explain";
 import { layout, sendEmail } from "../email";
 import { appUrl, env } from "../env";
 import { callLLM } from "../llm";
@@ -37,6 +38,8 @@ export async function buildFacts(d: string, timingNote = "") {
     db().select({ n: sql<number>`count(*)::int` }).from(signals).where(gte(signals.createdAt, since)),
     db().select().from(signals).where(and(gte(signals.createdAt, since), eq(signals.decision, "rejected"), isNotNull(signals.score))).orderBy(desc(signals.score)).limit(3),
     recentRuleChanges(since), currentRules(m.now)]);
+  // What the team changed, and what the system learned, in plain words.
+  const [ours, trust] = await Promise.all([db().select().from(rulesVersions).where(and(eq(rulesVersions.createdBy, "operator"), gte(rulesVersions.effectiveFrom, since))).orderBy(asc(rulesVersions.id)), db().select().from(sourceStatsHistory).orderBy(asc(sourceStatsHistory.at), asc(sourceStatsHistory.id))]), told = explainVersions(ours), learned = explainLearning(trust, since);
   const pace = await pacingNow(rules.params.min_score, m.now, m.cal, w);
   const y0 = new Date(+new Date(`${istDate(m.now)}T00:00:00+05:30`) - 864e5);
   const [cost] = await db().select({ c: sql<number>`coalesce(sum(cost_usd_notional),0)::float8`, n: sql<number>`count(*)::int` }).from(llmCalls).where(and(gte(llmCalls.createdAt, y0), lt(llmCalls.createdAt, new Date(+y0 + 864e5))));
@@ -56,7 +59,7 @@ export async function buildFacts(d: string, timingNote = "") {
     closed: closed.map((t) => ({ symbol: t.symbol, qty: t.qty, entry: r2(t.entryPrice!), exit: r2(t.exitPrice!), pnl_usd: r2(t.pnlUsd!), pnl_pct: r2(t.pnlPct!), why_sold: words(t.exitReason!) })),
     open_positions: open.map((t) => { const p = positions.find((x) => x.symbol === t.symbol); return { symbol: t.symbol, qty: t.remainingQty, days_held: t.entryTime ? tradingDaysHeld(m.cal, etDate(t.entryTime), d) : 0, sell_by: fmtTime(t.plannedExitAt), unrealised_pl_usd: r2(p?.unrealizedPl ?? 0) }; }),
     news_scanned: scan.n, signals_assessed: scored.n, signals_scored: sig.filter((s) => s.score != null && (s.decidedAt ?? s.createdAt) >= since).length, top_rejected: top.map((s) => ({ symbol: s.symbol, event: words(s.eventType), score: r2(s.score!), why_not: s.rejectReason ?? "" })),
-    rule_changes: changes.map((c) => c.diffSummary), trades_completed: pace.completed, trades_target: pace.goal, trades_planned_by_now: pace.planned,
+    plain_changes: [...told.map((x) => x.text), ...(learned ? [learned] : [])], rule_changes: changes.map((c) => c.diffSummary).filter((x) => !told.some((t) => t.summary === x)), trades_completed: pace.completed, trades_target: pace.goal, trades_planned_by_now: pace.planned,
     running_cost_yesterday_usd: Math.round(cost.c * 1e4) / 1e4, model_calls_yesterday: cost.n, health_issues: await healthIssues(), dashboard: `${appUrl()}/karthik`,
     quiet: opened.length ? null : quietFacts({ ...ctx, since, newsScanned: scan.n, kill, breakerDay: breaker?.day ?? null, pausedAt: (t) => pausedAt.get(+t) ?? isPaused(rules.params, t), unfilled: unfilled.map((x) => x.s) }),
     correction: correctionFor(last?.at ? { at: last.at, body: last.body } : undefined, ctx),
@@ -105,13 +108,14 @@ export function render(f: Facts, summary: string) {
   const html = layout([
     `<h2 style="font-size:19px;margin:0 0 4px">Evening report, ${h(f.date)}</h2><p style="color:#66707c;margin:0">As of ${h(f.as_of)}. Covers everything since ${h(f.covers_since)}.</p>`, f.timing_note ? p(f.timing_note) : "", f.correction ? p(f.correction) : "", p(summary),
     table(["Account", ""], [["Value", usd(f.equity)], ["Last session", `${usd(f.last_session_pl_usd)} (${pct(f.last_session_pl_pct)})`], ["Since start", `${usd(f.since_start_pl_usd)} (${pct(f.since_start_pl_pct)})`], ["S&P 500 fund (SPY), same period", f.spy_since_start_pct == null ? "not yet available" : pct(f.spy_since_start_pct)], ["Cash", `${usd(f.cash)} (${f.cash_pct}%)`], ["Trades completed", goalText(f)], ["Running cost yesterday", `$${f.running_cost_yesterday_usd.toFixed(4)} notional for ${f.model_calls_yesterday} model calls, $0 infrastructure`]]),
+    f.plain_changes?.length ? sec("What changed, and why", f.plain_changes.map(p).join("")) : "",
     sec("Bought", f.opened.length ? table(["Stock", "Shares", "Price", "Why", ""], f.opened.map((t) => [h(t.symbol), String(t.qty), usd(t.price), h(t.reason), link(t.news_url)])) : none),
     sec("Sold", f.closed.length ? table(["Stock", "Bought at", "Sold at", "Result", "Why sold"], f.closed.map((t) => [h(t.symbol), usd(t.entry), usd(t.exit), `${usd(t.pnl_usd)} (${pct(t.pnl_pct)})`, h(t.why_sold)])) : p("Nothing was sold.")),
     sec("Still held", f.open_positions.length ? table(["Stock", "Shares", "Trading days held", "Planned sale by", "So far"], f.open_positions.map((t) => [h(t.symbol), String(t.qty), String(t.days_held), h(t.sell_by), usd(t.unrealised_pl_usd)])) : p("No open positions.")),
     sec("News considered", p(`${f.news_scanned} news items scanned, ${f.signals_assessed} assessed.`) + (f.top_rejected.length ? table(["Closest misses", "Event", "Score", "Why not"], f.top_rejected.map((t) => [h(t.symbol), h(t.event), t.score.toFixed(2), h(t.why_not)])) : "")),
     f.rule_changes.length ? sec("Rule changes since the last report", f.rule_changes.map(p).join("")) : "", f.health_issues.length ? sec("System issues", f.health_issues.map(p).join("")) : "",
     `<p><a href="${h(f.dashboard)}">Open the live dashboard</a></p>`].join(""));
-  const L = [`Evening report, ${f.date} (as of ${f.as_of})`, f.timing_note ?? "", f.correction ?? "", summary, `Value ${usd(f.equity)} | last session ${pct(f.last_session_pl_pct)} | since start ${pct(f.since_start_pl_pct)} | cash ${usd(f.cash)} (${f.cash_pct}%)`,
+  const L = [`Evening report, ${f.date} (as of ${f.as_of})`, f.timing_note ?? "", f.correction ?? "", summary, f.plain_changes?.length ? "WHAT CHANGED, AND WHY\n" + f.plain_changes.join("\n\n") : "", `Value ${usd(f.equity)} | last session ${pct(f.last_session_pl_pct)} | since start ${pct(f.since_start_pl_pct)} | cash ${usd(f.cash)} (${f.cash_pct}%)`,
     "BOUGHT\n" + (f.opened.map((t) => `- ${t.symbol} ${t.qty} at ${usd(t.price)}. ${t.reason} ${t.news_url}`).join("\n") || `${quiet(f)}\n${quietLine(f)}`), "SOLD\n" + (f.closed.map((t) => `- ${t.symbol} ${usd(t.entry)} to ${usd(t.exit)}, ${usd(t.pnl_usd)} (${pct(t.pnl_pct)}), ${t.why_sold}`).join("\n") || "Nothing was sold."),
     "STILL HELD\n" + (f.open_positions.map((t) => `- ${t.symbol} ${t.qty} shares, day ${t.days_held}, sale by ${t.sell_by}, ${usd(t.unrealised_pl_usd)}`).join("\n") || "No open positions."), `NEWS: ${f.news_scanned} scanned, ${f.signals_assessed} assessed.\n` + f.top_rejected.map((t) => `- ${t.symbol} (${t.score.toFixed(2)}): ${t.why_not}`).join("\n"),
     f.rule_changes.length ? "RULE CHANGES\n" + f.rule_changes.join("\n") : "", f.health_issues.length ? "SYSTEM ISSUES\n" + f.health_issues.join("\n") : "", `Trades completed: ${goalText(f)}. Cost yesterday: $${f.running_cost_yesterday_usd.toFixed(4)} notional, $0 infrastructure.`, `Dashboard: ${f.dashboard}`, "Paper-trading pilot. Simulated money. Not investment advice."];

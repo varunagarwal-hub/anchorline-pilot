@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { after, NextResponse } from "next/server";
 import { authorised } from "@/lib/auth";
 import { errMsg } from "@/lib/util";
@@ -19,7 +20,7 @@ async function handler(req: Request, ctx: { params: Promise<{ job: string }> }) 
   const { job } = await ctx.params;
   if (!(JOBS as readonly string[]).includes(job)) return NextResponse.json({ error: "unknown job" }, { status: 404 });
   if (resting(job)) return NextResponse.json({ job, status: "resting" }, { status: 202 });
-  const run = async () => { const r = await runJob(job as JobName, fns[job as JobName]); await watchdog().catch((e) => console.error("[watchdog]", errMsg(e))); return r; };
+  const run = async () => { const r = await runJob(job as JobName, fns[job as JobName]); revalidatePath("/", "layout"); /* every page then shows the same account value */ await watchdog().catch((e) => console.error("[watchdog]", errMsg(e))); return r; };
   // cron-job.org hangs up after 30 seconds, so scheduled calls get an instant reply and the work continues.
   if (new URL(req.url).searchParams.get("async") === "1") { after(run); return NextResponse.json({ job, accepted: true }, { status: 202 }); }
   try { const r = await run(); return NextResponse.json(r, { status: r.status === "error" ? 500 : 200 }); }

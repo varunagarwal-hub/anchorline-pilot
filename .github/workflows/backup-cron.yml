@@ -2,7 +2,10 @@
 name: backup-cron
 on:
   schedule:
-    - cron: "7,22,37,52 14-20 * * 1-5"
+    # UTC. The US session is 14:30 to 21:00 in December and January.
+    - cron: "37,52 14 * * 1-5"
+    - cron: "7,22,37,52 15-20 * * 1-5"
+    - cron: "7 21 * * 1-5"
   workflow_dispatch:
 permissions: {}
 jobs:

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 /** SIM_FAST makes waits instant inside the simulation only. */
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, process.env.SIM_FAST === "1" ? 0 : ms));
+/** Gives up waiting after a while. The work itself is not cancelled. */
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), ms); })]).finally(() => clearTimeout(t)); }
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 1000);
 export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 export const escapeHtml = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

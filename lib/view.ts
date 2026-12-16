@@ -16,8 +16,12 @@ export async function book() {
 export const limits = async () => { const p = (await currentRules()).params; return { cap: p.max_position_pct, trim: p.max_position_pct * 0.95, cash: p.min_cash_pct }; };
 const SRC: Record<string, string> = { alpaca_benzinga: "Benzinga", sec_8k: "SEC 8-K filings", globenewswire: "GlobeNewswire", prnewswire: "PR Newswire", businesswire: "Business Wire", fed: "Federal Reserve", finnhub: "Finnhub" };
 export const sourceName = (s: string) => SRC[s] ?? words(s);
+/** Where our system first heard of it. This is what the learning loop gives credit to. */
+export const foundVia = (s: string) => (s === "alpaca_benzinga" ? "Benzinga (Alpaca news)" : sourceName(s));
+/** The site the primary link points at. */
+export const siteOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return "link"; } };
 export const allTrades = () => db().select().from(trades).where(ne(trades.status, "entry_failed")).orderBy(desc(trades.createdAt)).limit(500);
 export const openTrades = () => db().select().from(trades).where(inArray(trades.status, ["pending_entry", "open", "closing"]));
-const PLAIN: Record<string, string> = { earnings_beat: "reported better results than expected", guidance_raise: "raised its forecast", mna_target: "received a takeover offer", mna_acquirer: "announced an acquisition", fda_approval: "won a drug approval", major_contract_win: "won a major contract", analyst_upgrade: "was upgraded by analysts", buyback_dividend_increase: "promised more cash to shareholders", legal_regulatory_positive: "got good legal or regulatory news", product_launch: "launched a new product", partnership: "announced a partnership" };
+const PLAIN: Record<string, string> = { earnings_beat: "reported better results than expected", guidance_raise: "raised its forecast", mna_target: "received a takeover offer", mna_acquirer: "announced an acquisition", fda_approval: "won a drug approval", major_contract_win: "won a major contract", analyst_upgrade: "was upgraded by analysts", buyback_dividend_increase: "promised more cash to shareholders", legal_regulatory_positive: "got good legal or regulatory news", product_launch: "launched a new product", partnership: "announced a partnership", nonbinding_agreement: "signed an outline agreement" };
 export const plainEvent = (e: string) => PLAIN[e] ?? `had news (${words(e)})`;
 export const plainExit: Record<string, string> = { take_profit: "reached its profit target", stop_loss: "fell to its safety limit", time_limit: "reached its planned sale date", news_reversal: "had bad news", rule_change: "no longer fitted the rules", final_day_flatten: "was sold as the pilot ended", trim: "was trimmed to stay within limits", manual_kill: "was sold by hand" };

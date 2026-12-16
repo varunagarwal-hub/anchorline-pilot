@@ -2,7 +2,7 @@ import { z } from "zod";
 import { asc, lte } from "drizzle-orm";
 import { db, rulesVersions } from "./db";
 
-export const EVENT_TYPES = ["earnings_beat", "earnings_miss", "guidance_raise", "guidance_cut", "mna_target", "mna_acquirer", "fda_approval", "fda_rejection", "major_contract_win", "contract_loss", "analyst_upgrade", "analyst_downgrade", "buyback_dividend_increase", "equity_offering_dilution", "exec_departure", "legal_regulatory_negative", "legal_regulatory_positive", "product_launch", "partnership", "macro", "other"] as const;
+export const EVENT_TYPES = ["earnings_beat", "earnings_miss", "guidance_raise", "guidance_cut", "mna_target", "mna_acquirer", "fda_approval", "fda_rejection", "major_contract_win", "contract_loss", "analyst_upgrade", "analyst_downgrade", "buyback_dividend_increase", "equity_offering_dilution", "exec_departure", "legal_regulatory_negative", "legal_regulatory_positive", "product_launch", "partnership", "nonbinding_agreement", "macro", "other"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export const SOURCES = ["alpaca_benzinga", "sec_8k", "globenewswire", "prnewswire", "businesswire", "fed", "finnhub"] as const;
 export const SECTORS = ["technology", "healthcare", "financials", "energy", "utilities", "real_estate", "consumer", "industrials", "materials", "communications", "other"] as const;
@@ -27,6 +27,9 @@ export const RulesSchema = z.strictObject({
   planned_hold_trading_days: z.int().min(1).max(5),
   stop_loss_pct: z.number().min(0.5).max(10),
   take_profit_pct: z.number().min(0.5).max(30),
+  stop_mode: z.enum(["atr", "fixed"]),
+  max_positions_per_sector: z.int().min(1).max(20),
+  max_sector_pct: z.number().min(5).max(100),
   no_entry_first_minutes: z.int().min(0).max(390),
   no_entry_after_et: hhmm,
   final_day_no_entry_after_et: hhmm,
@@ -59,11 +62,18 @@ export type RulesPatch = z.infer<typeof RulesPatch>;
 export const DEFAULT_RULES: Rules = {
   max_position_pct: 10, target_position_pct: 7, min_cash_pct: 15, max_open_positions: 10, max_new_trades_per_day: 10,
   max_hold_trading_days: 3, planned_hold_trading_days: 2, stop_loss_pct: 3, take_profit_pct: 5,
+  // Version 5 switched these on. Here they are off, so versions 1 to 4 still read as they were.
+  stop_mode: "fixed", max_positions_per_sector: 20, max_sector_pct: 100,
   no_entry_first_minutes: 10, no_entry_after_et: "15:30", final_day_no_entry_after_et: "12:00", final_day_flatten_et: "15:45", time_exit_et: "15:45",
   daily_loss_circuit_breaker_pct: 3, max_orders_per_hour: 20, min_score: 0.45,
   blocked_symbols: [], blocked_sectors: [], allowed_sectors: null, allowed_event_types: null, blocked_event_types: [], blocked_sources: [], min_independent_sources: 1,
   min_price_usd: 5, max_price_usd: null, min_avg_dollar_volume_usd: 20e6, trading_paused: false, pause_until: null, sell_everything_at: null, no_trading_days: [], report_time_ist: "19:30", report_extra_recipients: [],
 };
+
+/** What version 5 added on 16 Dec: limits per sector, and stops sized to each stock. */
+export const V5: RulesPatch = { stop_mode: "atr", max_positions_per_sector: 2, max_sector_pct: 20 };
+/** What "back to normal" means in an email: the starting rules plus version 5. */
+export const NORMAL_RULES: Rules = { ...DEFAULT_RULES, ...V5 };
 
 /** Cross-field consistency: a smaller cap drags the target and planned hold down with it. */
 export function normaliseRules(r: Rules): Rules {

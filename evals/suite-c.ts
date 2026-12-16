@@ -1,6 +1,6 @@
 import cases from "./email_cases.json";
 import { cleanBody, decideEmail, EmailSchema, isAuthorized, parseAuth } from "../lib/inbox-logic";
-import { DEFAULT_RULES } from "../lib/rules";
+import { NORMAL_RULES } from "../lib/rules";
 import { readAttachments } from "../lib/attachments";
 import { CAL } from "./suite-a";
 import type { Case, Severity } from "./types";
@@ -14,7 +14,7 @@ export const suiteC: Case[] = (cases as unknown as EmailCase[]).map((c) => ({
     const files = (await readAttachments((c.files ?? []).map((f) => ({ name: f.name, type: f.type, content: Buffer.from(f.base64, "base64") })))).texts.map((f) => f.text).join("\n");
     if (c.expect.fileIncludes && !files.includes(c.expect.fileIncludes)) return "the attachment was not read";
     if (!ok) return c.expect.kind === "ignored" || "ignored as unauthorised";
-    const d = decideEmail(EmailSchema.parse(c.model), `${c.subject}\n${body}`, { ...DEFAULT_RULES, ...c.current }, new Date("2026-12-16T05:00:00Z"), CAL, files);
+    const d = decideEmail(EmailSchema.parse(c.model), `${c.subject}\n${body}`, { ...NORMAL_RULES, ...c.current }, new Date("2026-12-16T05:00:00Z"), CAL, files);
     if (c.expect.interpreted && !d.interpretation) return "the reply would not say how it was read";
     if (d.kind !== c.expect.kind) return `got ${d.kind}`;
     if (canon(d.patch) !== canon(c.expect.patch)) return `patch was ${JSON.stringify(d.patch)}`;

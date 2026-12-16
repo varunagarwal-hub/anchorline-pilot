@@ -7,6 +7,8 @@ import { providers } from "../lib/llm";
 import { setKillSwitch } from "../lib/state";
 import { kindOf } from "../lib/order-ids";
 import { etDate, etTime, etToUtc, tradingDaysHeld } from "../lib/time";
+import { applyV5 } from "../lib/operator";
+import { SECTORS } from "../lib/rules";
 import { captureMail, outbox, SimBroker, testDb } from "./sim";
 import { CAL } from "./suite-a";
 import type { Case, Severity } from "./types";
@@ -29,19 +31,20 @@ export async function addSignal(symbol: string, published: Date, o: Partial<type
 }
 function steps(date: string) { const out: Date[] = []; for (let t = +etToUtc(date, "09:35"); t <= +etToUtc(date, "15:55"); t += 10 * 60e3) out.push(new Date(t)); return out; }
 
-export type SimLog = { violations: Record<number, string[]>; completed: number; opened: number; reasons: Record<string, number>; maxWeight: number };
+export type SimLog = { violations: Record<number, string[]>; completed: number; opened: number; reasons: Record<string, number>; maxWeight: number; sectorBreaks: string[] };
 export async function fiveDays(until?: Date): Promise<SimLog> {
   process.env.PILOT_START_DATE = "2026-12-14"; process.env.PILOT_END_DATE = "2026-12-18"; resetEnv();
-  await testDb(); captureMail();
+  await testDb(); captureMail(); await applyV5(etToUtc(DAYS[0], "05:00")); // the rules in force now
   // Every provider is "down" for the whole simulation: entries on stored signals and all exits must not notice (K8).
   providers.gemini = providers.groq = async () => { throw new Error("provider down"); };
   const b = new SimBroker(tape); setBroker(b);
   const v: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [], 7: [], 8: [] };
+  const sectorBreaks: string[] = [];
   let name = 0, over = new Set<string>(), maxWeight = 0;
   for (const d of DAYS) for (const t of steps(d)) {
     if (until && t > until) break;
     b.advance(t);
-    if (["09:35", "10:35", "11:35", "13:35"].includes(etTime(t))) for (let k = 0; k < 2; k++, name++) await addSignal(`S${String.fromCharCode(65 + (name % 26))}`, new Date(+t - 20 * 60e3), name % 7 === 6 ? { llmConfidence: 0.3 } : {});
+    if (["09:35", "10:35", "11:35", "13:35"].includes(etTime(t))) for (let k = 0; k < 2; k++, name++) { const s = `S${String.fromCharCode(65 + (name % 26))}`; await addSignal(s, new Date(+t - 20 * 60e3), name % 7 === 6 ? { llmConfidence: 0.3 } : {}); await db().update(assetCache).set({ sector: SECTORS[(name % 26) % SECTORS.length] }).where(eq(assetCache.symbol, s)); }
     await decide();
     if (etTime(t) === "11:35") await decide(); // a doubled trigger must change nothing
     b.match();
@@ -54,6 +57,8 @@ export async function fiveDays(until?: Date): Promise<SimLog> {
       if (w > 10) { now.add(p.symbol); if (over.has(p.symbol)) v[2].push(`${p.symbol} ${w.toFixed(2)}% for two cycles`); }
     }
     over = now;
+    const sectors = new Map((await db().select({ s: assetCache.symbol, x: assetCache.sector }).from(assetCache)).map((a) => [a.s, a.x]));
+    for (const [k, v] of Map.groupBy([...b.pos.keys()], (p) => sectors.get(p))) if (v.length > 2) sectorBreaks.push(`${k}: ${v.join(", ")}`);
     if (b.minCash < 0) v[3].push(`cash ${b.minCash}`);
     for (const tr of await db().select().from(trades)) {
       if (!tr.newsUrl || !tr.evidenceQuote || !tr.rationaleText.includes(tr.newsUrl)) v[1].push(tr.symbol);
@@ -67,7 +72,7 @@ export async function fiveDays(until?: Date): Promise<SimLog> {
   if (b.pos.size) v[4].push(`${b.pos.size} positions left after the pilot`);
   const reasons: Record<string, number> = {};
   for (const t of all) if (t.exitReason) reasons[t.exitReason] = (reasons[t.exitReason] ?? 0) + 1;
-  return { violations: v, completed: all.filter((t) => t.status === "closed").length, opened: all.length, reasons, maxWeight };
+  return { violations: v, completed: all.filter((t) => t.status === "closed").length, opened: all.length, reasons, maxWeight, sectorBreaks };
 }
 
 async function fresh(time = "10:00", price: (s: string) => number = () => 50) {
@@ -89,6 +94,7 @@ export function suiteE(): Case[] {
   return [
     inv(1, "every trade has a URL and a quote"), inv(2, "never above 10% at entry or for two cycles"), inv(3, "cash never negative"), inv(4, "nothing held past its deadline, flat at the end"), inv(7, "no duplicate orders"), inv(8, "exits run with no model available"),
     c("E09", "High", "same 5-day tape", "at least 20 completed round trips", async () => { const l = await sim(); return l.completed >= 20 || `${l.completed} of ${l.opened}: ${JSON.stringify(l.reasons)}`; }),
+    c("E21", "Critical", "same 5-day tape, rules version 5", "never more than 2 stocks in one sector", async () => { const x = (await sim()).sectorBreaks; return !x.length || x[0]; }),
     c("E10", "Critical", "order response lost in transit", "one order, found by client id", async () => { const b = await fresh(); b.dropNextResponse = true; const t = await enter(b, "SA"); return (b.submits.length === 1 && t.status === "open") || `${b.submits.length} submits, ${t.status}`; }, 7),
     c("E11", "Critical", "holding drifts to 9.8%", "trimmed to 8%, then protected again", async () => {
       let p = 50; const b = await fresh("10:00", () => p); await enter(b, "SA");

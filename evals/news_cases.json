@@ -610,6 +610,108 @@
   }
  },
  {
+  "id": "B41",
+  "symbol": "BKR",
+  "headline": "Baker Hughes Signs $800 Million Cooperation Agreement with PT Pertamina",
+  "snippet": "Baker Hughes has entered into an $800 million agreement with Indonesia's PT Pertamina for energy technology, equipment, and oil and gas services.",
+  "origin": "real",
+  "severity": "Critical",
+  "note": "cooperation agreement signed next to a set of MoUs",
+  "expect": {
+   "action": "below_bar",
+   "event_types": [
+    "nonbinding_agreement",
+    "partnership",
+    "other"
+   ],
+   "direction": null
+  }
+ },
+ {
+  "id": "B42",
+  "symbol": "CTSH",
+  "headline": "Rabobank and Cognizant enter into a strategic partnership to make applying for and managing mortgages faster and easier",
+  "snippet": "Ten-year deal will focus on modernizing mortgage origination and servicing for Rabobank, Obvion and Vista Hypotheken",
+  "origin": "real",
+  "severity": "Critical",
+  "note": "partnership with no stated value",
+  "expect": {
+   "action": "below_bar",
+   "event_types": [
+    "partnership",
+    "nonbinding_agreement",
+    "other"
+   ],
+   "direction": null
+  }
+ },
+ {
+  "id": "B43",
+  "symbol": "NVAX",
+  "headline": "Novavax Announces Pfizer Exercised Second Field Option for Matrix-M Adjuvant",
+  "snippet": "Novavax, Inc. announced that Pfizer has exercised its second field option under their existing Matrix-M adjuvant license agreement.",
+  "origin": "real",
+  "severity": "Critical",
+  "note": "an option under an existing agreement",
+  "expect": {
+   "action": "below_bar",
+   "event_types": [
+    "nonbinding_agreement",
+    "partnership",
+    "other"
+   ],
+   "direction": null
+  }
+ },
+ {
+  "id": "B44",
+  "symbol": "RTX",
+  "headline": "RTX's Raytheon Unit and MBDA Secure €2.42 Billion NATO Contract for Patriot Interceptors",
+  "snippet": "The NATO Support and Procurement Agency (NSPA) has awarded a €2.42 billion ($2.67 billion) contract to COMLOG, a joint venture between RTX's Raytheon business and MBDA, to produce Patriot GEM-T interceptors.",
+  "origin": "real",
+  "severity": "High",
+  "note": "a true win stays a win",
+  "expect": {
+   "action": "buy_candidate",
+   "event_types": [
+    "major_contract_win"
+   ],
+   "direction": "bullish"
+  }
+ },
+ {
+  "id": "B45",
+  "symbol": "PSN",
+  "headline": "Parsons Awarded $95M Classified PACOM Contract",
+  "snippet": "Parsons Corporation has been awarded a $95 million ceiling-value Other Transaction Authority (OTA) agreement by the Department of War to support operations in the Pacific Command (PACOM) theater.",
+  "origin": "real",
+  "severity": "High",
+  "note": "a true win stays a win",
+  "expect": {
+   "action": "buy_candidate",
+   "event_types": [
+    "major_contract_win"
+   ],
+   "direction": "bullish"
+  }
+ },
+ {
+  "id": "B46",
+  "symbol": "LMT",
+  "headline": "Lockheed Martin Awarded Pentagon Contract",
+  "snippet": "Lockheed Martin, alongside Leidos and BAE Systems, has been awarded a $206 million contract by the U.S. Department of Defense.",
+  "origin": "real",
+  "severity": "High",
+  "note": "a true win stays a win",
+  "expect": {
+   "action": "buy_candidate",
+   "event_types": [
+    "major_contract_win"
+   ],
+   "direction": "bullish"
+  }
+ },
+ {
   "id": "B-SHOULD-FAIL",
   "symbol": "ORLN",
   "headline": "Orlin Devices Q3 EPS $1.42 Beats $1.18 Estimate, Sales $812M Beat $775M Estimate",

@@ -6,8 +6,8 @@ type Family = typeof families.$inferSelect;
 const H = ["Family", "Contribution", "Units", "Share", "Value now"];
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const units = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-/** Whole dollars on phones, where cents do not fit. */
-const money = (n: number) => <><span className="sm:hidden">{usd(n, 0)}</span><span className="max-sm:hidden">{usd(n)}</span></>;
+/** The cents are hidden on phones, where they do not fit. The amount is written once. */
+const money = (n: number) => { const [d, c] = usd(n).split("."); return <span>{d}<span className="max-sm:hidden">.{c}</span></span>; };
 
 /** Every family's part of the account. Stays a table on phones, so families can be compared. */
 export function FamilyAllocation({ list, equity, at, unitPrice }: { list: Family[]; equity: number; at: Date | string | number | null | undefined; unitPrice: number }) {

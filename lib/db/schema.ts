@@ -37,7 +37,7 @@ export const signals = pgTable("signals", {
 
 export type TradeStatus = "pending_entry" | "open" | "closing" | "closed" | "cancelled" | "entry_failed";
 export type ExitReason = "take_profit" | "stop_loss" | "time_limit" | "news_reversal" | "rule_change" | "final_day_flatten" | "trim" | "manual_kill";
-export type JudgeVerdict = { pass: boolean; specific_event: boolean; quote_supports_direction: boolean; reason_matches_event: boolean; reasoning: string; model: string; judgedAt: string };
+export type JudgeVerdict = { pass: boolean; specific_event: boolean; quote_supports_direction: boolean; reason_matches_event: boolean; /** added on 16 Dec */ event_type_correct?: boolean; reasoning: string; model: string; judgedAt: string; /** the verdict this one replaced */ earlier?: { pass: boolean; judgedAt: string } };
 
 export const trades = pgTable("trades", {
   id: uuid("id").primaryKey(), symbol: text("symbol").notNull(), companyName: text("company_name"), sector: text("sector"),

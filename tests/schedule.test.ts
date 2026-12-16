@@ -7,19 +7,27 @@ import { db, rulesVersions, trades } from "../lib/db";
 import { decide, manage } from "../lib/jobs/trade";
 import { earlyExitMoves, moveExit, undoForRollback } from "../lib/operator";
 import { currentRules } from "../lib/rules";
-import { CRON_RUNS, resting } from "../lib/schedule";
+import { awakeHours, CRONS, resting, RUNS } from "../lib/schedule";
 import { etToUtc as at } from "../lib/time";
-import { CRONS } from "../scripts/cron-schedule";
 
+const runsAt = (job: string, wd: number, h: number) => CRONS.filter((c) => c.job === job && c.wdays.includes(wd) && c.hours.includes(h)).flatMap((c) => c.minutes).sort((a, b) => a - b);
 describe("schedule", () => {
-  it("the number used on the Costs page matches the real schedule", () => expect(CRONS.reduce((s, c) => s + c.minutes.length * (c.hours[0] === -1 ? 24 : c.hours.length), 0)).toBe(CRON_RUNS));
-  it("never runs two jobs in the same minute, except the report", () => { const all = CRONS.filter((c) => c.hours[0] === -1 && c.job !== "report").flatMap((c) => c.minutes); expect(new Set(all).size).toBe(all.length); });
-  it("rests only after the graded week, outside US hours, and never for trading", () => {
-    const r = (job: string, d: string, t: string) => resting(job, at(d, t));
-    expect([r("ingest", "2026-12-18", "20:10"), r("ingest", "2026-12-21", "10:10"), r("manage", "2026-12-21", "20:10"), r("decide", "2026-12-21", "20:10")]).toEqual([false, false, false, false]);
-    expect([r("ingest", "2026-12-21", "20:10"), r("ingest", "2026-12-21", "20:00"), r("inbox", "2026-12-20", "12:03"), r("inbox", "2026-12-20", "12:10")]).toEqual([true, false, false, true]);
+  it("keeps market hours as they were", () => {
+    for (const h of [10, 12, 15]) expect(["ingest", "classify", "decide", "manage", "inbox", "snapshot", "learn"].map((j) => runsAt(j, 3, h).length)).toEqual([6, 12, 6, 12, 8, 4, 1]);
+    expect(runsAt("manage", 3, 9)[0]).toBe(31); expect(runsAt("decide", 3, 9)[0]).toBe(34);
   });
-  it("every resting job still runs at least twice an hour where it must", () => { for (const c of CRONS.filter((x) => ["ingest", "classify", "inbox", "learn", "report"].includes(x.job))) expect(c.minutes.filter((m) => m % 15 < 5).length, c.job).toBeGreaterThanOrEqual(c.job === "learn" ? 1 : 2); });
+  it("reads news every 10 minutes before the open", () => { for (const h of [7, 8]) expect(["ingest", "classify", "decide"].map((j) => runsAt(j, 3, h).length)).toEqual([6, 6, 0]); });
+  it("slows down at night and at weekends, and trades only in market hours", () => {
+    for (const [wd, h] of [[3, 18], [3, 2], [6, 11], [0, 20]]) expect(["ingest", "classify", "inbox", "snapshot", "learn", "decide", "manage"].map((j) => runsAt(j, wd, h))).toEqual([[0, 30], [2, 32], [0, 15, 30, 45], [1], [1], [], []]);
+    expect(runsAt("manage", 3, 16)).toEqual([5]);
+  });
+  it("covers every hour of the week, never twice in one minute", () => { for (const job of ["ingest", "classify", "inbox", "learn", "snapshot", "report"]) for (let wd = 0; wd < 7; wd++) for (let h = 0; h < 24; h++) { const m = runsAt(job, wd, h); expect(m.length, `${job} ${wd} ${h}`).toBeGreaterThan(0); expect(new Set(m).size).toBe(m.length); } });
+  it("lets the database sleep outside US hours", () => { expect(awakeHours("2026-12-16")).toBeLessThan(17); expect(awakeHours("2026-12-19")).toBeLessThan(13); expect(awakeHours("2026-12-25")).toBe(awakeHours("2026-12-19")); expect(RUNS.weekend).toBeLessThan(RUNS.weekday); });
+  it("thins out on a market holiday only", () => {
+    const r = (job: string, d: string, t: string) => resting(job, at(d, t));
+    expect([r("ingest", "2026-12-18", "20:10"), r("manage", "2026-12-21", "10:11"), r("ingest", "2026-12-24", "10:10")]).toEqual([false, false, false]);
+    expect([r("ingest", "2026-12-25", "10:10"), r("ingest", "2026-12-25", "10:30"), r("decide", "2026-12-25", "10:04"), r("report", "2026-12-25", "10:15"), r("ingest", "2026-12-25", "20:30")]).toEqual([true, false, true, false, false]);
+  });
 });
 
 describe("the 10:30 change on trades already held", () => {

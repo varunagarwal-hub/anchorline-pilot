@@ -73,7 +73,8 @@ export function existingText(d: Decision, after: Rules, held: Held[] = [], check
   if (has("trading_paused", "pause_until") && after.trading_paused) t.push(`no new buying${after.pause_until ? "" : " until you write \"resume trading\""}; current holdings are still watched and sold on their normal schedule`);
   if (has("no_trading_days")) t.push("nothing is bought on those dates. Sales still happen, so no holding is left without protection");
   if (has("min_price_usd", "max_price_usd")) { const out = held.filter((x) => x.price < after.min_price_usd || (after.max_price_usd != null && x.price > after.max_price_usd)); t.push(`the price limit is for buying${out.length ? `. ${some(out, "holding", "holdings")} outside it ${out.length === 1 ? "keeps its" : "keep their"} current plan` : ""}`); }
-  if (has("stop_loss_pct", "take_profit_pct")) t.push("current holdings keep the stop and target they were bought with");
+  if (has("max_positions_per_sector", "max_sector_pct")) t.push("the sector limit is for buying; nothing held now is sold because of it");
+  if (has("stop_loss_pct", "take_profit_pct", "stop_mode")) t.push("current holdings keep the stop and target they were bought with");
   return t.length ? `${t.join("; ")}.` : "they keep their current plan. The new rules apply to new trades.";
 }
 /** "in about 5 minutes", or the first check after the next open. */

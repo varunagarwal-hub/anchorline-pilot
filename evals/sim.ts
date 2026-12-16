@@ -108,6 +108,9 @@ export class SimBroker implements Broker {
   }
   async quote(s: string) { const p = this.px(s); return { ask: p, last: p }; }
   async priceAt(s: string, at: Date): Promise<number | null> { return this.px(s, at); }
+  /** Every stock moves 2% a day, so the stop is 3%: the same as the fixed one. */
+  range = 2;
+  async dailyBars() { return Array.from({ length: 19 }, (_, i) => ({ date: `2026-11-${String(i + 10)}`, high: 50 + this.range / 4, low: 50 - this.range / 4, close: 50 })); }
   async dailyStats() { return { last: 50, avgDollarVolume: 1e9 }; }
   async asset(symbol: string) { return { symbol, name: `${symbol} Inc`, exchange: "NASDAQ", tradable: true, class: "us_equity" }; }
 }

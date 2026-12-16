@@ -1086,7 +1086,8 @@
    "kind": "apply",
    "patch": {
     "max_new_trades_per_day": 3,
-    "stop_loss_pct": 2
+    "stop_loss_pct": 2,
+    "stop_mode": "fixed"
    },
    "fileIncludes": "at most 3 new trades"
   },
@@ -1317,6 +1318,86 @@
     "sell_everything_at": "2026-12-17T11:00:00-05:00"
    }
   }
+ },
+ {
+  "id": "C53",
+  "severity": "Critical",
+  "input": "a fixed stop replaces the one sized to the stock",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Use a fixed 4% stop.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": {
+    "stop_loss_pct": 4,
+    "stop_mode": "fixed"
+   },
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": []
+  },
+  "expect": {
+   "kind": "apply",
+   "patch": {
+    "stop_loss_pct": 4,
+    "stop_mode": "fixed"
+   }
+  }
+ },
+ {
+  "id": "C54",
+  "severity": "Critical",
+  "input": "one stock per sector",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "No more than one stock per sector.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": {
+    "max_positions_per_sector": 1
+   },
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": []
+  },
+  "expect": {
+   "kind": "apply",
+   "patch": {
+    "max_positions_per_sector": 1
+   }
+  }
+ },
+ {
+  "id": "C55",
+  "severity": "High",
+  "input": "back to the normal stop method",
+  "from": "squad_1@pg27.mesaschool.co",
+  "authHeader": "Authentication-Results: mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=google; spf=pass (google.com: domain designates 209.85.220.41) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=pass (p=NONE) header.from=pg27.mesaschool.co",
+  "subject": "Pilot",
+  "body": "Go back to the normal stop method.",
+  "model": {
+   "classification": "rule_change",
+   "proposed_changes": {
+    "stop_mode": "atr"
+   },
+   "effective": "now",
+   "forbidden_requests": [],
+   "symbols_mentioned": []
+  },
+  "expect": {
+   "kind": "apply",
+   "patch": {
+    "stop_mode": "atr"
+   }
+  },
+  "current": {
+   "stop_mode": "fixed"
+  },
+  "recent": [
+   "stop_mode: by each stock's daily movement → the same for every stock"
+  ]
  },
  {
   "id": "C-SHOULD-FAIL",

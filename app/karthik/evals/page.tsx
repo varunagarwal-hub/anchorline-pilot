@@ -4,11 +4,12 @@ import { desc, gte, sql } from "drizzle-orm";
 import { Badge, Card, EmptyState, Ext } from "@/components/ui";
 import { db, evalRuns, llmCalls } from "@/lib/db";
 import { env } from "@/lib/env";
+import { analystText } from "@/lib/usage";
 import { when } from "@/lib/format";
 import { liveKillCriteria } from "@/lib/kill-criteria";
 import { getState } from "@/lib/state";
 import { getHealth, getTrades, suiteKillCriteria, type KillTile } from "@/lib/ui-queries";
-export const revalidate = 60;
+export const revalidate = 300;
 export const metadata = { title: "Evals & readiness" };
 type R = { id: string; pass: boolean; severity: string; diagnosis: string };
 const SEV = ["Critical", "High", "Low"] as const;
@@ -22,7 +23,7 @@ export default async function P() {
     { icon: <ShieldCheck />, k: "Is it safe?", ok: cfg ? cfg.ok : null, big: cfg ? (cfg.ok ? "Paper only" : "Warning") : "Unchecked", v: <>{!cfg ? "The no-borrowing setting at the broker has not been checked yet." : cfg.ok ? `Borrowing and shorting are off at the broker, checked ${when(new Date(cfg.at))}.` : "The broker account still allows borrowing or shorting."} Keys live in environment settings. Prompts carry headlines and short snippets, never personal data. <Link className="link" href="/karthik/rules">Fixed limits</Link></> },
     { icon: <Zap />, k: "Can it handle real-world use?", ok: h.queueDepth < 500, big: `${h.queueDepth} queued`, v: `${l.rl} rate-limit errors survived and ${l.fail} failed model calls in 7 days. Failed items are queued, never lost.` },
     { icon: <Wrench />, k: "Can you operate it?", ok: healthy === h.jobs.length, big: `${healthy}/${h.jobs.length} jobs`, v: <>are healthy. <Link className="link" href="/karthik/system">Job health</Link>{env().LANGFUSE_PUBLIC_KEY && <>, <Ext href={env().LANGFUSE_HOST}>Langfuse traces</Ext></>}</> },
-    { icon: <Coins />, k: "Do the economics work?", ok: l.week / l.days < env().DAILY_LLM_BUDGET_USD, big: `$${(l.week / l.days).toFixed(3)} a day`, v: "of notional model cost, against about 2 hours of an analyst's time." },
+    { icon: <Coins />, k: "Do the economics work?", ok: l.week / l.days < env().DAILY_LLM_BUDGET_USD, big: `$${(l.week / l.days).toFixed(3)} a day`, v: `of notional model cost (actual bill $0). ${analystText()}, an assumption.` },
   ];
   const tiles: KillTile[] = [...kc, ...suiteKillCriteria(latest)], failed = tiles.filter((t) => t.ok === false).length;
   return <><h1 className="mb-4 text-2xl font-semibold tracking-tight">Evals &amp; Readiness</h1>

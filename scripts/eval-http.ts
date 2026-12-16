@@ -32,6 +32,7 @@ async function suiteB(): Promise<{ hard: Res[]; soft: string }> {
         const buy = r.reject_reason == null;
         if (e.action === "no" && buy) p.push(`would go to scoring as ${r.event_type} (confidence ${r.confidence})`);
         if (e.action === "low_confidence" && buy && r.confidence > 0.4) p.push(`confidence ${r.confidence}, allowed at most 0.4`);
+        if (e.action === "below_bar" && buy && r.score >= r.bar) p.push(`score ${r.score.toFixed(2)} is at or above the bar of ${r.bar}`);
         if (e.action === "buy_candidate" && !buy) p.push(`stopped: ${r.reject_reason}`);
         if (e.event_types && !e.event_types.includes(r.event_type) && !r.not_enough_evidence) p.push(`event_type ${r.event_type}`);
         if (e.direction && r.direction !== e.direction && !r.not_enough_evidence) p.push(`direction ${r.direction}`);

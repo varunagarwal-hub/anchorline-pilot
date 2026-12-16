@@ -1,6 +1,7 @@
 import { env, requireEnv } from "./env";
 import { sleep } from "./util";
-import type { TradingDay } from "./time";
+import { etDate, type TradingDay } from "./time";
+import type { DayBar } from "./sizing";
 
 export type Account = { equity: number; cash: number; lastEquity: number; longMarketValue: number; multiplier: string };
 export type Position = { symbol: string; qty: number; avgEntryPrice: number; currentPrice: number; marketValue: number; unrealizedPl: number };
@@ -15,6 +16,8 @@ export interface Broker {
   orders(q: { status: "open" | "all"; symbol?: string; after?: Date }): Promise<Order[]>;
   orderByClientId(id: string): Promise<Order | null>; submit(o: OrderRequest): Promise<Order>; cancel(id: string): Promise<void>;
   quote(symbol: string): Promise<Quote | null>; priceAt(symbol: string, at: Date): Promise<number | null>;
+  /** Finished daily bars, oldest first. Today is left out: its range is not complete. */
+  dailyBars(symbol: string): Promise<DayBar[]>;
   dailyStats(symbol: string): Promise<{ last: number; avgDollarVolume: number } | null>; asset(symbol: string): Promise<Asset | null>;
 }
 
@@ -79,6 +82,11 @@ export const alpaca: Broker = {
     const q = new URLSearchParams({ timeframe: "1Min", feed: "iex", sort: "desc", limit: "1", start: new Date(at.getTime() - 5 * 864e5).toISOString(), end: at.toISOString() });
     const r = await alpacaFetch<any>(`${DATA}/v2/stocks/${symbol}/bars?${q}`);
     return r?.bars?.[0]?.c ?? null;
+  },
+  async dailyBars(symbol) {
+    const q = new URLSearchParams({ timeframe: "1Day", feed: "sip", adjustment: "split", sort: "desc", limit: "20", start: new Date(Date.now() - 45 * 864e5).toISOString(), end: new Date(Date.now() - 20 * 60e3).toISOString() }), today = etDate(new Date());
+    const bars: any[] = (await alpacaFetch<any>(`${DATA}/v2/stocks/${symbol}/bars?${q}`))?.bars ?? [];
+    return bars.map((b) => ({ date: etDate(new Date(b.t)), high: n0(b.h), low: n0(b.l), close: n0(b.c) })).filter((b) => b.date < today).reverse();
   },
   async dailyStats(symbol) {
     // Consolidated (SIP) volume: IEX alone is ~2-3% of real volume. The free plan allows SIP older than 15 minutes.

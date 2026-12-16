@@ -1,13 +1,15 @@
-import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, sql, type SQL } from "drizzle-orm";
 import { broker, type Account, type Position } from "../broker";
-import { assetCache, db, equitySnapshots, newsClusters, newsItems, signals, sourceStats, trades } from "../db";
+import { assetCache, db, equitySnapshots, newsClusters, newsItems, signals, sourceStats, trades, type JudgeVerdict } from "../db";
 import { alert } from "../email";
+import { todaysAtr, sectorOf } from "../stock-facts";
+import { guardEvent } from "../sizing";
 import { bearishAfter, enterTrade, learnFrom, liveTrades, ordersLastHour, protect, reconcile, sell, statWeight, unlearned, type Review, type Trade } from "../engine";
 import { decideExit } from "../exits";
 import { callLLM } from "../llm";
 import { market } from "../market";
-import { JUDGE_RESPONSE, JUDGE_SYSTEM, JUDGE_VERSION, JudgeSchema, neutralise, REVIEW_RESPONSE, REVIEW_SYSTEM, REVIEW_VERSION, reviewInput, ReviewSchema, sourceText } from "../prompts";
-import { dailyLossBreached, riskGate } from "../risk";
+import { JUDGE_CHARS, JUDGE_RESPONSE, JUDGE_SYSTEM, JUDGE_VERSION, JudgeSchema, neutralise, REVIEW_RESPONSE, REVIEW_SYSTEM, REVIEW_VERSION, reviewInput, ReviewSchema, sourceText } from "../prompts";
+import { dailyLossBreached, riskGate, type SectorHolding } from "../risk";
 import { currentRules, type EventType } from "../rules";
 import { pacing, rankQueue, scoreSignal } from "../score";
 import { TOTAL_UNITS } from "../seed-data";
@@ -56,17 +58,22 @@ export async function decide() {
   const scored: { s: typeof signals.$inferSelect; sources: string[]; story: typeof newsItems.$inferSelect | undefined }[] = [];
   const all = await db().select().from(signals).where(eq(signals.decision, "pending")), weights = new Map((await db().select({ k: sourceStats.key, w: sourceStats.weight }).from(sourceStats)).map((x) => [x.k, x.w]));
   const { old, queue: pending, later } = rankQueue(all, (k) => weights.get(k) ?? 1, m.now, open);
-  if (old.length) { rejected += old.length; await db().update(signals).set({ decision: "rejected", rejectReason: "News is too old to act on", decidedAt: new Date() }).where(inArray(signals.id, old.map((s) => s.id))); }
-  for (const s of pending) {
+  // A signal that was waiting for something keeps that in its final reason.
+  const why = Map.groupBy(old, (s) => s.rejectReason?.startsWith("Waiting: ") ? `News is too old to act on. It had been waiting: ${s.rejectReason.slice(9)}` : "News is too old to act on");
+  for (const [reason, list] of why) { rejected += list.length; await db().update(signals).set({ decision: "rejected", rejectReason: reason, decidedAt: new Date() }).where(inArray(signals.id, list.map((s) => s.id))); }
+  for (const row of pending) {
+    let s = row;
     const [c] = await db().select().from(newsClusters).where(eq(newsClusters.id, s.clusterId));
     const stories = await db().select().from(newsItems).where(inArray(newsItems.id, c.itemIds)), sources = [...new Set(stories.map((x) => x.source))], story = stories.find((x) => x.url === s.evidenceUrl);
+    const fix = guardEvent(s.eventType, `${story?.headline ?? ""} ${story?.snippet ?? ""} ${s.evidenceQuote}`, s.evidenceUrl), note = fix.note ?? s.scoreBreakdown?.event_type_note;
+    if (fix.note) { s = { ...s, eventType: fix.eventType }; await db().update(signals).set({ eventType: s.eventType }).where(eq(signals.id, s.id)); }
     const move = await movePct(s.symbol, s.publishedAt).catch(() => null);
     if (move == null) { waiting++; continue; } // without a price the "already priced in" check cannot run
     const r = scoreSignal({ confidence: s.llmConfidence, eventType: s.eventType as EventType, sourceWeight: await statWeight(`source:${s.source}`), eventWeight: await statWeight(`event:${s.eventType}`), minutesSincePublish: (+m.now - +s.publishedAt) / 60e3, independentSources: sources.length, movePct: move, english: isEnglish(`${story?.headline ?? s.evidenceQuote} ${story?.snippet ?? ""}`) });
-    const scoreBreakdown = { ...r.breakdown, threshold: pace.threshold };
+    const scoreBreakdown = { ...r.breakdown, threshold: pace.threshold, ...(note ? { event_type_note: note } : {}) };
     await db().update(signals).set({ score: r.score, scoreBreakdown, pricedInMovePct: move }).where(eq(signals.id, s.id));
     if (r.pricedIn) { await reject(s.id, `Priced in: already up ${move.toFixed(1)}% since the news`); continue; }
-    if (r.score < pace.threshold) { await reject(s.id, `Score ${r.score.toFixed(2)} is below the ${pace.threshold.toFixed(2)} bar`); continue; }
+    if (r.score < pace.threshold) { await reject(s.id, `Score ${r.score.toFixed(2)} is below the ${pace.threshold.toFixed(2)} bar${note ? ` (${note})` : ""}`); continue; }
     scored.push({ s: { ...s, score: r.score, scoreBreakdown }, sources, story });
   }
   scored.sort((a, b) => b.s.score! - a.s.score!);
@@ -75,6 +82,8 @@ export async function decide() {
   const openBuyOrders = (await broker().orders({ status: "open" })).filter((o) => o.side === "buy");
   let openBuys = openBuyOrders.reduce((n, o) => n + (o.qty - o.filledQty) * (o.limitPrice ?? 0), 0);
   const held = new Set([...positions.map((x) => x.symbol), ...live.map((t) => t.symbol), ...openBuyOrders.map((o) => o.symbol)]);
+  // Pending buys count towards their sector too.
+  const sectorHeld: SectorHolding[] = !scored.length ? [] : await Promise.all([...held].map(async (symbol) => { const pos = positions.find((x) => x.symbol === symbol), t = live.find((x) => x.symbol === symbol), o = openBuyOrders.find((x) => x.symbol === symbol); return { symbol, sector: (await sectorOf(symbol)) ?? t?.sector ?? null, value: pos?.marketValue || (o ? o.qty * (o.limitPrice ?? 0) : t?.notional ?? 0) }; }));
   const clusterIds = (await db().select({ c: trades.clusterId }).from(trades)).map((x) => x.c);
   let [{ today }] = await db().select({ today: sql<number>`count(*)::int` }).from(trades).where(and(gte(trades.createdAt, etToUtc(day, "00:00")), ne(trades.status, "entry_failed")));
   let placedHour = await ordersLastHour(m.now), killed = kill.on;
@@ -82,9 +91,10 @@ export async function decide() {
   let reviewed = 0;
   for (const { s, sources, story } of scored) {
     const [quote, [asset]] = await Promise.all([broker().quote(s.symbol), db().select().from(assetCache).where(eq(assetCache.symbol, s.symbol))]);
+    const [sector, atrPct] = await Promise.all([sectorOf(s.symbol), p.stop_mode === "atr" ? todaysAtr(s.symbol, day) : null]);
     const g = riskGate({
       now: m.now, rules: p, killSwitch: killed, circuitBreaker: breaker, marketOpen: true, today: m.today, pilotStart: w.start, pilotEnd: finalFor(w, day),
-      symbol: s.symbol, sector: asset?.sector ?? null, eventType: s.eventType as EventType, sources, avgDollarVolume: asset?.avgDollarVolume ?? null, newsUrl: s.evidenceUrl, evidenceQuote: s.evidenceQuote,
+      symbol: s.symbol, sector, atrPct, sectorHeld, eventType: s.eventType as EventType, sources, avgDollarVolume: asset?.avgDollarVolume ?? null, newsUrl: s.evidenceUrl, evidenceQuote: s.evidenceQuote,
       heldOrPendingSymbols: [...held], tradedClusterIds: clusterIds, clusterId: s.clusterId, openPositions: held.size, newTradesToday: today, equity: acct.equity, cash: acct.cash, openBuyNotional: openBuys, ask: quote?.ask ?? 0,
     });
     if (!g.ok) {
@@ -111,7 +121,7 @@ export async function decide() {
     const r = await enterTrade({ signal: s, gate: g, rules, review, cal: m.cal, pilotEnd: finalFor(w, day), now: m.now, ask: quote!.ask, equity: acct.equity, independentSources: sources });
     if (!r.tradeId) { await reject(s.id, r.reason!); continue; }
     if (r.ok) entered++;
-    today++; placedHour++; openBuys += g.notional; held.add(s.symbol); clusterIds.push(s.clusterId);
+    today++; placedHour++; openBuys += g.notional; held.add(s.symbol); sectorHeld.push({ symbol: s.symbol, sector, value: g.notional }); clusterIds.push(s.clusterId);
   }
   return { considered: all.length, scored: pending.length, left_for_next_run: later.length, reviewed, entered, rejected, waiting, threshold: pace.threshold, blocks };
 }
@@ -182,17 +192,17 @@ export async function snapshot() {
 export async function learn() {
   let learned = 0, judged = 0;
   for (const t of await unlearned()) if (await learnFrom(t)) learned++;
-  const todo = await db().select({ t: trades, provider: signals.provider, headline: newsItems.headline, snippet: newsItems.snippet }).from(trades).innerJoin(signals, eq(signals.id, trades.signalId)).leftJoin(newsItems, eq(newsItems.url, signals.evidenceUrl)).where(and(isNull(trades.judgeVerdict), inArray(trades.status, ["open", "closing", "closed"]))).limit(6);
-  const judgeQueued: string[] = [];
-  for (const { t, provider, headline, snippet } of todo) {
-    try {
-      // The judge must come from a different model family than the agent, so there is deliberately no fallback.
-      const r = await callLLM({ purpose: "judge", promptVersion: JUDGE_VERSION, system: JUDGE_SYSTEM, schema: JudgeSchema, responseSchema: JUDGE_RESPONSE, preferred: provider === "groq" ? "gemini" : "groq", fallback: false,
-        input: `<trade>\nstock: ${t.symbol} (${neutralise(t.companyName ?? "")})\nevent_type: ${t.eventType}\nquote: ${neutralise(t.evidenceQuote)}\nreason: ${neutralise(String(t.rationaleJson.why_it_moves_price ?? ""))}\n</trade>\n${sourceText({ headline: headline ?? "", snippet: snippet ?? "" })}` });
-      const pass = r.data.specific_event && r.data.quote_supports_direction && r.data.reason_matches_event;
-      await db().update(trades).set({ judgeVerdict: { ...r.data, pass, model: `${r.provider}/${r.model}`, judgedAt: new Date().toISOString() } }).where(eq(trades.id, t.id));
-      judged++;
-    } catch (x) { judgeQueued.push(`${t.symbol}: ${errMsg(x)}`); }
-  }
+  const todo = await toJudge(isNull(trades.judgeVerdict), 6), judgeQueued: string[] = [];
+  for (const x of todo) { try { await judgeTrade(x); judged++; } catch (e) { judgeQueued.push(`${x.t.symbol}: ${errMsg(e)}`); } }
   return { learned, judged, ...(judgeQueued.length ? { judgeQueued } : {}) };
+}
+export const toJudge = (which: SQL, limit: number) => db().select({ t: trades, provider: signals.provider, headline: newsItems.headline, snippet: newsItems.snippet }).from(trades).innerJoin(signals, eq(signals.id, trades.signalId)).leftJoin(newsItems, eq(newsItems.url, signals.evidenceUrl)).where(and(which, inArray(trades.status, ["open", "closing", "closed"]))).orderBy(trades.createdAt).limit(limit);
+/** Writes an opinion next to the trade. It never changes a position. */
+export async function judgeTrade({ t, provider, headline, snippet }: Awaited<ReturnType<typeof toJudge>>[number]): Promise<JudgeVerdict> {
+  // The judge must come from a different model family than the agent, so there is deliberately no fallback.
+  const r = await callLLM({ purpose: "judge", promptVersion: JUDGE_VERSION, system: JUDGE_SYSTEM, schema: JudgeSchema, responseSchema: JUDGE_RESPONSE, preferred: provider === "groq" ? "gemini" : "groq", fallback: false,
+    input: `<trade>\nstock: ${t.symbol} (${neutralise(t.companyName ?? "")})\nevent_type: ${t.eventType}\nquote: ${neutralise(t.evidenceQuote)}\nreason: ${neutralise(String(t.rationaleJson.why_it_moves_price ?? ""))}\n</trade>\n${sourceText({ headline: headline ?? "", snippet: snippet ?? "" }, JUDGE_CHARS)}` });
+  const was = t.judgeVerdict, verdict: JudgeVerdict = { ...r.data, pass: r.data.specific_event && r.data.quote_supports_direction && r.data.reason_matches_event && r.data.event_type_correct, model: `${r.provider}/${r.model}`, judgedAt: new Date().toISOString(), ...(was ? { earlier: { pass: was.pass, judgedAt: was.judgedAt } } : {}) };
+  await db().update(trades).set({ judgeVerdict: verdict }).where(eq(trades.id, t.id));
+  return verdict;
 }
