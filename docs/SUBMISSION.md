@@ -10,7 +10,7 @@ Deadline: 16 December 2026, 11:59 PM IST.
 | Mr Anand's dashboard | https://anchorline-pilot-tan.vercel.app/owner |
 | Repository | https://github.com/varunagarwal-hub/anchorline-pilot |
 | Email address the agent sends and reads from | varun_agarwal+anchorline@pg27.mesaschool.co |
-| Components map | [components-map.png](components-map.png) |
+| Components map | [components-map.png](components-map.png), [in text](components-map.md) |
 
 **Graded window and extended run.** The graded window is 14 to 18 December 2026, and only trades completed in it count towards the 20. The agent then keeps running for review until **8 January 2027** (`RUN_END_DATE`), sells everything and pauses itself. Dashboards open on the graded window.
 
