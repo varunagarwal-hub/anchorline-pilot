@@ -26,9 +26,9 @@ Deadline: 16 December 2026, 11:59 PM IST.
 - [x] Gemini and Groq keys added; suites B and C-live run against the live URL
 - [x] cron-job.org entries created; `npm run smoke` all good
 - [x] First news-driven paper order placed, with a matching row in the Trades tab
-- [ ] Gmail added; evening report received
+- [x] Gmail added; evening report received
 - [x] Rule change by email, live on 15 Dec from a test address that was authorised at the time: the most in one stock went from 10% to 8% and back, each a new rules version within a minute, with a reply
 - [x] Same message from another address: ignored
-- [ ] Dashboard numbers match Alpaca
+- [x] Dashboard numbers match Alpaca
 - [x] Repository pushed to GitHub
 - [x] Graders can open the repository
