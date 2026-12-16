@@ -165,6 +165,7 @@ Every family page is public in this pilot, so anyone reviewing it can open them 
 ## Known limitations
 
 - Free Alpaca prices come from one exchange (IEX) and can differ slightly from the full market. Paper fills are simulated and kinder than real ones.
+- GlobeNewswire refuses requests from the live site (HTTP 403), so its feed adds nothing. PR Newswire, Business Wire, SEC filings and Benzinga still cover company announcements, but a release carried only by GlobeNewswire can be missed.
 - News is polled every 10 minutes. Fast traders react in seconds, so part of the move is usually gone.
 - A few days and about 20 trades cannot show that the strategy makes money.
 - Most Suite B cases are constructed. Ten use real headlines.
