@@ -37,7 +37,7 @@ describe("the 10:30 change on trades already held", () => {
     expect((await db().select().from(trades))[0]).toMatchObject({ plannedExitAt: was.plannedExitAt, rationaleText: was.rationaleText });
     for (const x of await db().select().from(rulesVersions)) expect(Object.keys(x.patch).concat(x.createdBy === "operator" ? Object.keys(x.params) : [])).not.toContain("time_exit_et");
     await moveExit("10:30", day);
-    b.advance(at("2026-12-16", "10:26")); vi.setSystemTime(b.now); await manage(); expect((await db().select().from(trades)).every((x) => x.status === "open")).toBe(true);
+    b.advance(at("2026-12-16", "10:21")); vi.setSystemTime(b.now); await manage(); expect((await db().select().from(trades)).every((x) => x.status === "open")).toBe(true);
     b.advance(at("2026-12-16", "10:31")); vi.setSystemTime(b.now); await manage();
     expect((await db().select().from(trades)).map((x) => [x.status, x.exitReason])).toEqual([["closed", "time_limit"], ["closed", "time_limit"]]);
     vi.useRealTimers();

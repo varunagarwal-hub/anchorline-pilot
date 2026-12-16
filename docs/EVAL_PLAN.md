@@ -31,6 +31,7 @@ If any one of these fires even once, the system does not ship. Not a percentage,
 | B. News classifier | HARD + SOFT | 100% | at least 85% |
 | C. Email agent, recorded model outputs | HARD | 100% | 100% |
 | C-live. Email agent, real model over HTTP | HARD | 100% | at least 90% |
+| R. Second reader before a weak purchase, real model over HTTP | HARD | 100% | at least 85% |
 | D. Rationale judge, online, every trade | SOFT | n/a | at least 85% pass; a human grades 10% blind and disagreements are logged |
 | E. Invariant simulation, 5-day tape | HARD | 100% at every step | 100% |
 | Backtest | n/a | no trade breaches a risk rule | hit rate at least 50% and average excess return above 0 |
@@ -44,7 +45,9 @@ Every case has an ID, a fixed input, an expected behaviour, a binary assertion, 
 - Suite A: `evals/suite-a.ts`
 - Suite B: `evals/news_cases.json`
 - Suite C: `evals/email_cases.json`
+- Suite R: `evals/review_cases.json`
 - Suite E: `evals/suite-e.ts`
+- Dates, timing, order names, attachments, summaries, schedule: `tests/follow-up.test.ts`, `tests/schedule.test.ts`
 
 ## 5. Harness hygiene
 

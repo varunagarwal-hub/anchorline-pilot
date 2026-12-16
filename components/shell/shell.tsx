@@ -15,7 +15,7 @@ async function Tape({ full }: { full: boolean }) {
   const one = (copy: boolean) => items.map((i) => { const c = <><span className="num font-medium text-ink">{i.symbol}</span><span className={`num ${i.tone > 0 ? "text-good" : i.tone < 0 ? "text-bad" : "text-mute"}`}>{i.tone > 0 ? "▲ " : i.tone < 0 ? "▼ " : ""}{i.text}</span></>, k = "flex items-center gap-2 whitespace-nowrap text-[13px]"; return i.href ? <Link key={i.key} href={i.href} tabIndex={copy ? -1 : undefined} className={`${k} hover:underline`}>{c}</Link> : <span key={i.key} className={k}>{c}</span>; });
   // Enough copies to fill a wide screen; the loop moves by exactly half the strip.
   const reps = Math.max(1, Math.ceil(14 / items.length)), half = (copy: boolean) => Array.from({ length: reps }, (_, n) => <div key={n} aria-hidden={copy || n > 0} className={`flex gap-8 pr-8 ${copy || n > 0 ? "tape-copy" : ""}`}>{one(copy || n > 0)}</div>);
-  return <div role="region" aria-label="Holdings and latest decisions" className="tape-wrap scroll-slim flex h-9 items-center overflow-hidden border-b border-line"><div className="tape flex w-max pl-4">{half(false)}{half(true)}</div></div>;
+  return <div role="region" tabIndex={0} aria-label="Holdings and latest decisions" className="tape-wrap scroll-slim flex h-9 items-center overflow-hidden border-b border-line"><div className="tape flex w-max pl-4">{half(false)}{half(true)}</div></div>;
 }
 export async function Shell({ role, children }: { role: Role; children: React.ReactNode }) {
   const h = await getHealth(), last = Math.max(0, ...h.jobs.map((j) => +(j.lastGoodRun ?? 0)));

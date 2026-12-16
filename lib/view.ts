@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { asc, desc, inArray, ne } from "drizzle-orm";
 import { db, equitySnapshots, trades } from "./db";
 import { STARTING_CAPITAL } from "./seed-data";
 import { getState } from "./state";
