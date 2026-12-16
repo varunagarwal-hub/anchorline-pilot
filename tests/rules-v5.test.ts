@@ -127,5 +127,5 @@ describe("plain words in the evening report", () => {
 
 describe("last session", () => {
   const cal: TradingDay[] = ["2026-12-14", "2026-12-15", "2026-12-16"].map((date) => ({ date, open: "09:30", close: "16:00" })), curve = [{ t: +at("2026-12-14", "16:00"), equity: 100_000 }, { t: +at("2026-12-15", "12:00"), equity: 99_000 }, { t: +at("2026-12-15", "16:30"), equity: 98_850 }];
-  it("stays the same from the close until the next open", () => { for (const [d, t] of [["2026-12-15", "18:00"], ["2026-12-16", "02:00"], ["2026-12-16", "09:00"]]) expect(lastSession(curve, 98_865, cal, +at(d, t)).usd).toBe(-1135); expect(lastSession(curve, 98_900, cal, +at("2026-12-16", "10:00")).usd).toBe(50); });
+  it("stays the same from the close until the next open", () => { for (const [d, t] of [["2026-12-15", "18:00"], ["2026-12-16", "02:00"], ["2026-12-16", "09:00"]]) expect(lastSession([...curve, { t: +at("2026-12-16", "01:57"), equity: 98_700 }], 98_700, cal, +at(d, t)).usd).toBe(-1150); expect(lastSession(curve, 98_900, cal, +at("2026-12-16", "10:00")).usd).toBe(50); });
 });

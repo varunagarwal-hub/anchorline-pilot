@@ -80,10 +80,11 @@ export async function getActivity(limit = 12): Promise<Activity[]> {
 }
 export async function rejectedLastDay() { const [r] = await db().select({ n: sql<number>`count(*)::int` }).from(signals).where(and(eq(signals.decision, "rejected"), gte(sql`coalesce(${signals.decidedAt}, ${signals.createdAt})`, new Date(Date.now() - 864e5)))); return r.n; }
 
-/** The result of the last session that has opened: today's account value against the last one saved before that open. Right at any hour, unlike the broker's "today". */
+/** The result of the last session that has opened, against the last value saved before that open. Once it has closed, the figure stays at that session's closing snapshot: later price moves belong to the next one. */
 export function lastSession(curve: { t: number; equity: number }[], equity: number, cal: TradingDay[], now = Date.now()): { usd: number; pct: number } {
-  const open = cal.map((d) => +etToUtc(d.date, d.open)).filter((t) => t <= now).at(-1) ?? 0, was = curve.findLast((c) => c.t < open)?.equity ?? STARTING_CAPITAL;
-  return { usd: equity - was, pct: (equity / was - 1) * 100 };
+  const day = cal.filter((d) => +etToUtc(d.date, d.open) <= now).at(-1), open = day ? +etToUtc(day.date, day.open) : 0, close = day ? +etToUtc(day.date, day.close) : 0;
+  const was = curve.findLast((c) => c.t < open)?.equity ?? STARTING_CAPITAL, end = now < close ? equity : curve.findLast((c) => c.t >= open && c.t < close + 3 * 3600e3)?.equity ?? equity;
+  return { usd: end - was, pct: (end / was - 1) * 100 };
 }
 /** Everything the risk panel needs, measured the same way the trading code measures it. */
 export async function getRisk() {
