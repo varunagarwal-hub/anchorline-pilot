@@ -6,14 +6,17 @@ import type { Clock } from "./broker";
 import { JOBS, lastGood, reapStuckRuns } from "./jobs/runner";
 import { budgetExceeded } from "./llm";
 import { getState, killSwitch } from "./state";
+import { etDate, etToUtc } from "./time";
 
 /** How old a job's last good run may be, in minutes, before it counts as stale while the market is open. */
 const LIMIT: Record<string, number> = { ingest: 30, manage: 30, classify: 30, decide: 30, inbox: 40, snapshot: 45, learn: 130 };
+/** When the current session began. Once the clock says "open", that is 9:30 New York time today: without it every job looked dead at the opening bell. */
+export const sessionStartOf = (clock: Pick<Clock, "isOpen" | "nextOpen"> | null | undefined, now: number) => (!clock ? 0 : clock.isOpen ? +etToUtc(etDate(new Date(now)), "09:30") : +new Date(clock.nextOpen));
 export async function healthReport() {
   const clock = await getState<Clock>("market_clock"), now = Date.now();
   // Derive "open" from the broker's last published times, so a dead scheduler can't freeze it at "closed".
   const open = clock ? (clock.isOpen ? now < +new Date(clock.nextClose) : now >= +new Date(clock.nextOpen) && now < +new Date(clock.nextOpen) + 6.5 * 3600e3) : false;
-  const sessionStart = clock && !clock.isOpen ? +new Date(clock.nextOpen) : 0;
+  const sessionStart = sessionStartOf(clock, now);
   const jobs = await Promise.all(JOBS.map(async (job) => {
     const r = await lastGood(job), age = r ? (now - +r.startedAt) / 60e3 : null, lim = LIMIT[job];
     const stale = open && !!lim && (age == null || age > lim) && now - sessionStart > lim * 60e3;

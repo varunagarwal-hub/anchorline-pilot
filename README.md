@@ -76,10 +76,10 @@ The dashboards open on the graded window and can switch to the full run. The dat
 
 | Rule | Default |
 |---|---|
-| Most in one stock | 10%. Buys aim for 6% and are refused above 9%. Above 9.5% is trimmed to 8% |
+| Most in one stock | 5% since 21 December (committee email; it was 10%). Buys aim for 3.5% and are refused above 4.5%. Above 4.75% is trimmed to 4% |
 | Cash | at least 15% after every buy; no borrowing, no shorting |
-| Holding time | planned sale on trading day 2 at 10:30 AM New York time, never later than day 3 |
-| Stop loss / profit target | sized to each stock: 1.5 times its 14-day average daily movement (ATR), between 2.5% and 6%; the target is 5/3 of the stop. About 0.18% of the account is at risk on every trade, so a livelier stock gets fewer shares. If the movement is unknown: -3% / +5%. Held at the broker |
+| Holding time | planned sale on trading day 3 at 10:30 AM New York time (day 2 until 22 December), never later than that day's close |
+| Stop loss / profit target | sized to each stock: 1.5 times its 14-day average daily movement (ATR), between 2.5% and 6%; the target is 5/3 of the stop. About 0.11% of the account is at risk on every trade, so a livelier stock gets fewer shares. If the movement is unknown: -3% / +5%. Held at the broker |
 | One sector | at most 2 stocks and 20% of the account, by SEC industry code. A stock with no known sector is a group of its own |
 | Daily loss | down 3% on the day: no more buying |
 | Pace | 14 open positions, 14 new trades a day. A full book is 84%, so the 15% cash floor still holds |
