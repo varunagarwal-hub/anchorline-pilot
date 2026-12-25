@@ -14,6 +14,8 @@ Deadline: 16 December 2026, 11:59 PM IST.
 
 **Graded window and extended run.** The graded window is 14 to 18 December 2026, and only trades completed in it count towards the 20. The agent then keeps running for review until **8 January 2027** (`RUN_END_DATE`), sells everything and pauses itself. Dashboards open on the graded window.
 
+**Completed trades (25 December).** 17 in the graded window and 22 over the full run so far, matching Alpaca. The agent began trading on 15 December, a day into the window, and 10 trades was the daily limit that day. After that few stories passed the 0.45 score bar, and no trade was forced to reach 20.
+
 **Matching a trade to Alpaca.** Each order's `client_order_id` is `AL-{first 8 characters of the trade ID}-{stock}-{news type}-{E, X, T or P}`, for example `AL-9F3C2A71-RTX-CONT-E`. Paste it, or Alpaca's order ID, into the box on the Trades page. Orders from 15 December use the older form `{trade ID}-entry`. Steps: [How to verify a trade in 60 seconds](../README.md#how-to-verify-a-trade-in-60-seconds).
 
 ## Checklist
