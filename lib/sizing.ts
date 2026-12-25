@@ -41,3 +41,14 @@ export function guardEvent<T extends string>(eventType: T, text: string, url = "
   const soft = text.match(PARTNER)?.[0];
   return soft ? { eventType: "partnership", note: `${GUARD_NOTE}: "${soft}" is not a signed contract win` } : { eventType, note: null };
 }
+
+/** Rumours, and stories about a price move that already happened. The prompt asks for at most 0.4 on these; this makes sure of it, whichever model reads the news. */
+export const HYPE_CAP = 0.4;
+const RUMOUR = /\breportedly\b|\brumou?r(?:s|ed)\b|\bsources?(?: close to [\w ]{1,30})? (?:say|says|said|tell|told|familiar)\b|\b(?:people|person) familiar\b|\bspeculation\b|\bchatter\b|\bunconfirmed\b|\bsaid to be\b|\bin (?:\w+ ){0,2}talks\b|\b(?:considering|considers|weighs|weighing|mulls|mulling|eyes|eyeing|courting)\b|\bexplor(?:es|ing) (?:an? |its )?(?:\w+ )?(?:sale|merger|buyout|takeover|deal|options|alternatives|spin-?off)\b|\b(?:could|may|might) (?:be|become) (?:an? |the )?(?:\w+ )?(?:takeover|acquisition|buyout)\b/i;
+const RECAP = /\bwhy\b.{0,70}\b(?:stock|shares?)\b|\bhere(?:'|’)?s why\b|\bwhat(?:'|’)?s (?:going on|happening|driving|behind)\b|\b(?:stock|shares) (?:is|are|was|were) (?:\w+ )?(?:soaring|surging|jumping|rallying|climbing|rising|spiking|popping|skyrocketing|moving|up|higher|trading higher)\b/i;
+/** In the body only plain signs of anonymous sourcing count: ordinary press releases are full of "may" and "could". */
+const ANONYMOUS = /\b(?:people|person|sources?) (?:with knowledge|close to|familiar)\b|\baccording to (?:\w+ )?(?:people|sources?)\b|\bciting (?:\w+ )?(?:people|sources?)\b|\b(?:not|yet to be|neither company has) (?:been )?confirmed\b|\bno (?:final )?(?:decision|agreement|deal) has been (?:made|reached|signed)\b/i;
+export function hypeGuard(confidence: number, headline: string, snippet = ""): { confidence: number; note: string | null } {
+  const hit = headline.match(RUMOUR)?.[0] ?? headline.match(RECAP)?.[0] ?? snippet.match(ANONYMOUS)?.[0];
+  return hit && confidence > HYPE_CAP ? { confidence: HYPE_CAP, note: `confidence lowered from ${confidence} to ${HYPE_CAP} by keyword guard: "${hit}" is a rumour or a recap, not a new event` } : { confidence, note: null };
+}

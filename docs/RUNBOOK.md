@@ -79,3 +79,12 @@ Each model call is one trace, named by purpose: `classify_news`, `parse_email`, 
 ## Changing code while positions are open
 
 Run `npm run eval` first. All eight kill criteria must pass. Deploy outside US market hours (after 2:30 AM and before 8 PM IST), then run `npm run smoke`.
+
+## Which AI model does what (since 25 December)
+
+- **News:** `GEMINI_MODEL`, now Gemini 3.5 Flash-Lite. It passed all 47 news cases on four full runs. Groq is the backup.
+- **Rule emails:** `GEMINI_EMAIL_MODEL`, Gemini 3.8 Flash. Flash-Lite failed three Critical email cases, so it never reads emails. Groq is the backup. The free plan allows 20 requests a day on 3.8 Flash.
+- **Second checks and verdicts:** the family that did not read the news, usually Groq (free plan: 200,000 tokens a day).
+- **Rumours:** `hypeGuard` in `lib/sizing.ts` caps confidence at 0.4 on wording that shows a rumour or a recap. On its own it caught 11 of 24 unseen rumour headlines; together with Flash-Lite, all 24 were stopped.
+
+To go back: set `GEMINI_MODEL` to `gemini-3.8-flash` in Vercel and redeploy while the market is closed. That needs a key with a higher limit than the free plan.

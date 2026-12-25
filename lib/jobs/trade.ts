@@ -70,7 +70,7 @@ export async function decide() {
     const move = await movePct(s.symbol, s.publishedAt).catch(() => null);
     if (move == null) { waiting++; continue; } // without a price the "already priced in" check cannot run
     const r = scoreSignal({ confidence: s.llmConfidence, eventType: s.eventType as EventType, sourceWeight: await statWeight(`source:${s.source}`), eventWeight: await statWeight(`event:${s.eventType}`), minutesSincePublish: (+m.now - +s.publishedAt) / 60e3, independentSources: sources.length, movePct: move, english: isEnglish(`${story?.headline ?? s.evidenceQuote} ${story?.snippet ?? ""}`) });
-    const scoreBreakdown = { ...r.breakdown, threshold: pace.threshold, ...(note ? { event_type_note: note } : {}) };
+    const scoreBreakdown = { ...r.breakdown, threshold: pace.threshold, ...(note ? { event_type_note: note } : {}), ...(s.scoreBreakdown?.confidence_note ? { confidence_note: s.scoreBreakdown.confidence_note } : {}) };
     await db().update(signals).set({ score: r.score, scoreBreakdown, pricedInMovePct: move }).where(eq(signals.id, s.id));
     if (r.pricedIn) { await reject(s.id, `Priced in: already up ${move.toFixed(1)}% since the news`); continue; }
     if (r.score < pace.threshold) { await reject(s.id, `Score ${r.score.toFixed(2)} is below the ${pace.threshold.toFixed(2)} bar${note ? ` (${note})` : ""}`); continue; }

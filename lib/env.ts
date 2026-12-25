@@ -10,6 +10,8 @@ const schema = z.object({
   ALPACA_KEY_ID: opt.refine((v) => !v || v.startsWith("PK"), "must be a PAPER key (starts with PK)"),
   ALPACA_SECRET_KEY: opt,
   GEMINI_API_KEY: opt, GEMINI_MODEL: opt, GROQ_API_KEY: opt, GROQ_MODEL: opt,
+  // Karthik's emails can use a stronger Gemini model than the news does. Blank means the same one.
+  GEMINI_EMAIL_MODEL: opt,
   // The login is a personal mailbox. PILOT_EMAIL is its plus address: the only address the pilot reads for, sends from or shows.
   PILOT_EMAIL: opt.transform((v) => v?.toLowerCase()).refine((v) => !v || /^[^\s@+]+\+[^\s@+]+@[^\s@]+$/.test(v), "must be a plus address such as name+pilot@example.com"),
   GMAIL_USER: opt, GMAIL_APP_PASSWORD: opt.transform((v) => v?.replace(/\s/g, "")),

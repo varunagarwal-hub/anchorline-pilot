@@ -4,7 +4,7 @@ import { broker } from "../broker";
 import { env } from "../env";
 import { BudgetError, callLLM } from "../llm";
 import { CLASSIFY_RESPONSE, CLASSIFY_SYSTEM, CLASSIFY_VERSION, classifyInput, ClassifySchema, looksInjected, quoteIsVerbatim, type Classified, type ClassifyItem } from "../prompts";
-import { guardEvent } from "../sizing";
+import { guardEvent, hypeGuard } from "../sizing";
 import { bestStory } from "../source-quality";
 import { errMsg } from "../util";
 import { runEnded } from "./end";
@@ -57,8 +57,8 @@ export async function classify() {
     for (const { cluster, item, input } of inputs) {
       const c = res.data.results.find((r) => r.id === cluster.id);
       if (!c) { missing.push(cluster.id); continue; }
-      const reject = validateClassification(c, item), fix = guardEvent(c.event_type, `${item.headline} ${item.snippet} ${c.evidence_quote}`, item.url);
-      await db().insert(signals).values({ clusterId: cluster.id, symbol: cluster.primarySymbol, source: item.source, eventType: fix.eventType, scoreBreakdown: fix.note ? { event_type_note: fix.note } : null, direction: c.direction, magnitude: c.magnitude, llmConfidence: c.confidence, evidenceQuote: c.evidence_quote.slice(0, 300), evidenceUrl: item.url, whyItMovesPrice: c.why_it_moves_price, notEnoughEvidence: c.not_enough_evidence, publishedAt: item.publishedAt, pricedInMovePct: input.movePct, decision: reject ? "rejected" : "pending", rejectReason: reject, decidedAt: reject ? new Date() : null, promptVersion: CLASSIFY_VERSION, model: res.model, provider: res.provider, traceId: res.traceId }).onConflictDoNothing();
+      const reject = validateClassification(c, item), fix = guardEvent(c.event_type, `${item.headline} ${item.snippet} ${c.evidence_quote}`, item.url), hype = hypeGuard(c.confidence, item.headline, item.snippet);
+      await db().insert(signals).values({ clusterId: cluster.id, symbol: cluster.primarySymbol, source: item.source, eventType: fix.eventType, scoreBreakdown: fix.note || hype.note ? { ...(fix.note ? { event_type_note: fix.note } : {}), ...(hype.note ? { confidence_note: hype.note } : {}) } : null, direction: c.direction, magnitude: c.magnitude, llmConfidence: hype.confidence, evidenceQuote: c.evidence_quote.slice(0, 300), evidenceUrl: item.url, whyItMovesPrice: c.why_it_moves_price, notEnoughEvidence: c.not_enough_evidence, publishedAt: item.publishedAt, pricedInMovePct: input.movePct, decision: reject ? "rejected" : "pending", rejectReason: reject, decidedAt: reject ? new Date() : null, promptVersion: CLASSIFY_VERSION, model: res.model, provider: res.provider, traceId: res.traceId }).onConflictDoNothing();
       await db().update(newsClusters).set({ status: "classified" }).where(eq(newsClusters.id, cluster.id));
       await db().update(newsItems).set({ status: "classified" }).where(inArray(newsItems.id, cluster.itemIds));
       done++; if (!reject) usable++;

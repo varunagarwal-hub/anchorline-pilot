@@ -23,17 +23,17 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   if (!res.ok) throw new ProviderError(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`, res.status === 429 || res.status >= 500, res.status === 429);
   return res.json();
 }
-export const providers: Record<Provider, (system: string, input: string, responseSchema: object) => Promise<Raw>> = {
-  async gemini(system, input, responseSchema) {
-    const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${env().GEMINI_MODEL}:generateContent`, { "x-goog-api-key": env().GEMINI_API_KEY! },
+export const providers: Record<Provider, (system: string, input: string, responseSchema: object, model: string) => Promise<Raw>> = {
+  async gemini(system, input, responseSchema, model) {
+    const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { "x-goog-api-key": env().GEMINI_API_KEY! },
       { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: input }] }], generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema } });
     const text = (r.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("");
     if (!text) throw new ProviderError(`Empty response (${r.candidates?.[0]?.finishReason ?? "blocked"})`, true, false);
     return { text, inputTokens: r.usageMetadata?.promptTokenCount ?? 0, outputTokens: (r.usageMetadata?.candidatesTokenCount ?? 0) + (r.usageMetadata?.thoughtsTokenCount ?? 0) };
   },
-  async groq(system, input, responseSchema) {
+  async groq(system, input, responseSchema, model) {
     const r = await post("https://api.groq.com/openai/v1/chat/completions", { authorization: `Bearer ${env().GROQ_API_KEY}` },
-      { model: env().GROQ_MODEL, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: `${system}\n\nReturn one JSON object matching this schema exactly:\n${JSON.stringify(responseSchema)}` }, { role: "user", content: input }] });
+      { model, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: `${system}\n\nReturn one JSON object matching this schema exactly:\n${JSON.stringify(responseSchema)}` }, { role: "user", content: input }] });
     return { text: r.choices?.[0]?.message?.content ?? "", inputTokens: r.usage?.prompt_tokens ?? 0, outputTokens: r.usage?.completion_tokens ?? 0 };
   },
 };
@@ -69,7 +69,7 @@ export async function callLLM<T>(a: CallArgs<T>): Promise<LLMResult<T>> {
   const problems: string[] = [];
   for (const p of order) {
     if (missingEnv(p).length) { problems.push(`${p}: not configured`); continue; }
-    const model = (p === "gemini" ? env().GEMINI_MODEL : env().GROQ_MODEL)!;
+    const model = (p === "groq" ? env().GROQ_MODEL : (a.purpose === "parse_email" && env().GEMINI_EMAIL_MODEL) || env().GEMINI_MODEL)!;
     let input = a.input, repaired = false, rateLimited = 0, inTok = 0, outTok = 0;
     const t0 = Date.now();
     let last = "";
@@ -77,7 +77,7 @@ export async function callLLM<T>(a: CallArgs<T>): Promise<LLMResult<T>> {
     for (; n <= 4; n++) {
       const gen = trace?.generation({ name: `${p} attempt ${n}`, model, input: { system: a.system, input }, metadata: { promptVersion: a.promptVersion } });
       try {
-        const raw = await providers[p](a.system, input, a.responseSchema);
+        const raw = await providers[p](a.system, input, a.responseSchema, model);
         inTok += raw.inputTokens; outTok += raw.outputTokens;
         const r = parse(raw.text, a.schema);
         gen?.end({ output: raw.text, usage: { input: raw.inputTokens, output: raw.outputTokens }, level: r.ok ? "DEFAULT" : "WARNING" });

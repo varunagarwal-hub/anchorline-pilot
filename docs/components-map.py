@@ -24,7 +24,7 @@ BOXES = [
     ("PA", 5, "code", "3", ["Drops duplicates, funds", "and thinly traded stocks"]),
     ("AA", 6, "ai", None, ["Email reader: turns it", "into a proposed rule"]),
     ("AB", 6, "ai", "4", ["News reader: extracts", "event, direction and", "exact quote"]),
-    ("PA", 7, "code", "5", ["Matches quote word for", "word, corrects the", "event type"]),
+    ("PA", 7, "code", "5", ["Matches quote word for", "word, corrects event", "type, caps rumours"]),
     ("PB", 7, "code", None, ["Checks sender and", "fixed limits, saves a", "new rules version"]),
     ("PA", 8, "code", "6", ["Scores and ranks:", "0.45 needed to buy"]),
     ("PB", 8, "code", "8", ["Checks every limit,", "sizes stop and shares", "to the stock"]),

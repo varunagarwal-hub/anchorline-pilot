@@ -54,7 +54,7 @@ One Next.js app. No queue server and no long-running process: each job wakes up,
 **The model never makes the trading decision.** It answers one narrow question: what happened, is it good or bad for this stock, and which exact words say so. Code does the rest.
 
 1. **Collect.** Only stories with an explicit ticker count. Funds, illiquid stocks and shares under $5 are dropped.
-2. **Read.** Gemini returns structured JSON. Code rejects it unless the evidence quote appears word for word in the text the model was shown. A memorandum of understanding, a letter of intent, a partnership or an exercised option can never count as a contract win: code corrects the event type from the words themselves.
+2. **Read.** Gemini returns structured JSON. Code rejects it unless the evidence quote appears word for word in the text the model was shown. A memorandum of understanding, a letter of intent, a partnership or an exercised option can never count as a contract win: code corrects the event type from the words themselves. Code also caps confidence at 0.4, below the bar to buy, when the words show a rumour or a recap of an old price move.
 3. **Score.** `confidence × event strength × source trust × event trust × freshness × corroboration × chase penalty × language`. A story that is not in English loses 10%. A stock already up 15% since the news is rejected; up 8% halves the score.
 4. **Queue.** The best and freshest news is considered first. News that is too old is dropped before it can take a place.
 5. **Bar.** The score must reach 0.45. Below 0.50, a model from another company first reads the headline and the story. It can stop the trade, never start one. If it cannot be reached, the trade waits.

@@ -12,7 +12,7 @@ The picture is [components-map.png](components-map.png). It is drawn by `python 
 | **Rule book and trust** (versioned in the database) | | | Rules v8: 5% a stock, 2 stocks a sector, 15% cash kept. Memory: trust in each source and event, 0.25 to 1.00 | | | |
 | **News filter** (code) | | | | 3. Drops duplicates, funds and thinly traded stocks | | |
 | **Gemini** (reader) | | | | | 4. Extracts event, direction and exact quote. Turns Karthik's email into a proposed rule | *If Gemini fails: Groq reads. Both fail: news waits* |
-| **Rule checker** (code) | | | | 5. Matches the quote word for word, corrects the event type. Checks sender and fixed limits, saves a new rules version | *If the request is unclear: takes the stricter reading and says so* | |
+| **Rule checker** (code) | | | | 5. Matches the quote word for word, corrects the event type, caps confidence on rumours. Checks sender and fixed limits, saves a new rules version | *If the request is unclear: takes the stricter reading and says so* | |
 | **Scorer and risk gate** (code) | | | | 6. Scores and ranks: 0.45 needed to buy. 8. Checks every limit, sizes stop and shares to the stock | | |
 | **Groq** (second reader and judge) | | | | | 7. Checks scores below 0.50, can only stop. Judge: 4 yes/no questions per trade | |
 | **Alpaca PAPER** (broker) | | | | | *If Groq fails: the trade waits, nothing is bought* | 9. Buys with stop and target set. 10. Sells at stop, target or day 3, 10:30 AM ET |

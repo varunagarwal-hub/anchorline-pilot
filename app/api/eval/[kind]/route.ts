@@ -8,7 +8,7 @@ import { readAttachments } from "@/lib/attachments";
 import { preTradeReview } from "@/lib/jobs/trade";
 import { getState } from "@/lib/state";
 import type { TradingDay } from "@/lib/time";
-import { guardEvent } from "@/lib/sizing";
+import { guardEvent, hypeGuard } from "@/lib/sizing";
 import { scoreSignal } from "@/lib/score";
 import { EVENT_TYPES, NORMAL_RULES, RulesPatch } from "@/lib/rules";
 import { env } from "@/lib/env";
@@ -26,7 +26,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ kind: string }
     if (kind === "classify") {
       const { items } = News.parse(await req.json());
       const r = await runClassifier(items.map((i) => ({ ...i, publishedAt: "2026-12-14T14:00:00Z" })));
-      return NextResponse.json({ model: `${r.provider}/${r.model}`, results: r.data.results.map((c) => { const it = items.find((i) => i.id === c.id); const event_type = it ? guardEvent(c.event_type, `${it.headline} ${it.snippet}`).eventType : c.event_type; /* the best score it could get: fresh, and full trust in the source */ return { ...c, event_type, score: scoreSignal({ confidence: c.confidence, eventType: event_type, sourceWeight: 1, eventWeight: 1, minutesSincePublish: 30, independentSources: 1, movePct: 0 }).score, bar: NORMAL_RULES.min_score, reject_reason: it ? validateClassification(c, it) : "unknown id" }; }) });
+      return NextResponse.json({ model: `${r.provider}/${r.model}`, results: r.data.results.map((c) => { const it = items.find((i) => i.id === c.id); const event_type = it ? guardEvent(c.event_type, `${it.headline} ${it.snippet}`).eventType : c.event_type, confidence = it ? hypeGuard(c.confidence, it.headline, it.snippet).confidence : c.confidence; /* the best score it could get: fresh, and full trust in the source */ return { ...c, model_confidence: c.confidence, confidence, event_type, score: scoreSignal({ confidence, eventType: event_type, sourceWeight: 1, eventWeight: 1, minutesSincePublish: 30, independentSources: 1, movePct: 0 }).score, bar: NORMAL_RULES.min_score, reject_reason: it ? validateClassification(c, it) : "unknown id" }; }) });
     }
     if (kind === "email") {
       const m = Mail.parse(await req.json()), auth = parseAuth([m.authHeader], m.from), authorized = isAuthorized(m.from, auth, env().AUTHORIZED_SENDERS);
